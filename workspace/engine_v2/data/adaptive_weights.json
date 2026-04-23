@@ -1,0 +1,37 @@
+{
+  "BULL": {
+    "mean_reversion": 0.05,
+    "momentum": 0.597,
+    "volume": 0.201,
+    "volatility": 0.09,
+    "pattern": 0.062
+  },
+  "BEAR": {
+    "mean_reversion": 0.558,
+    "momentum": 0.068,
+    "volume": 0.104,
+    "volatility": 0.219,
+    "pattern": 0.052
+  },
+  "SIDEWAYS": {
+    "mean_reversion": 0.591,
+    "momentum": 0.049,
+    "volume": 0.073,
+    "volatility": 0.059,
+    "pattern": 0.227
+  },
+  "HIGH_VOL": {
+    "mean_reversion": 0.092,
+    "momentum": 0.049,
+    "volume": 0.36,
+    "volatility": 0.449,
+    "pattern": 0.049
+  },
+  "DEFAULT": {
+    "mean_reversion": 0.25,
+    "momentum": 0.3,
+    "volume": 0.2,
+    "volatility": 0.15,
+    "pattern": 0.1
+  }
+}

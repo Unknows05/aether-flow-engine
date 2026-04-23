@@ -1,0 +1,27 @@
+[EngineV2] [Risk] ETHUSDT: Model may be overfitted, manual review required
+[EngineV2] [Risk] SOLUSDT: Model may be overfitted, manual review required
+🔍 Running debug scan for 3 coins...
+
+BTCUSDT:
+  signal=WAIT score=48.5 conf=48
+  regime=SIDEWAYS patterns=['Double Top']
+  risk_blocked=None risk_reason=None
+  risk_check=None
+  session=NEW_YORK
+  microstructure={'sentiment': 'NEUTRAL', 'sentiment_confidence': 0, 'signals': [], 'whale_position': 0.4501, 'liquidation_pressure': 'neutral'}
+
+ETHUSDT:
+  signal=WAIT score=26.277 conf=72
+  regime=SIDEWAYS patterns=['Double Top']
+  risk_blocked=True risk_reason=OVERFITTING_DETECTED: Train WR: 88.9%, Test WR: 19.8%, Drop: 69.1%
+  risk_check={'allowed': False, 'reason': 'OVERFITTING_DETECTED: Train WR: 88.9%, Test WR: 19.8%, Drop: 69.1%', 'risk_score': 10, 'recommended_position': 0, 'warnings': ['Model may be overfitted, manual review required']}
+  session=NEW_YORK
+  microstructure={'sentiment': 'NEUTRAL', 'sentiment_confidence': 0, 'signals': [], 'whale_position': 0.5615, 'liquidation_pressure': 'neutral'}
+
+SOLUSDT:
+  signal=WAIT score=23.677 conf=73
+  regime=SIDEWAYS patterns=['Double Top', 'Support Breakdown']
+  risk_blocked=True risk_reason=OVERFITTING_DETECTED: Train WR: 88.9%, Test WR: 19.8%, Drop: 69.1%
+  risk_check={'allowed': False, 'reason': 'OVERFITTING_DETECTED: Train WR: 88.9%, Test WR: 19.8%, Drop: 69.1%', 'risk_score': 10, 'recommended_position': 0, 'warnings': ['Model may be overfitted, manual review required']}
+  session=NEW_YORK
+  microstructure={'sentiment': 'NEUTRAL', 'sentiment_confidence': 0, 'signals': [], 'whale_position': 0.6546, 'liquidation_pressure': 'neutral'}

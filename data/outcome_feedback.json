@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-04-23T22:44:34.368346",
+  "timestamp": "2026-04-24T02:27:12.227235",
   "regime_signal_wr": {
     "BEAR_LONG": {
       "wr": 50.0,
@@ -9,13 +9,13 @@
     },
     "BEAR_SHORT": {
       "wr": 46.6,
-      "total": 537,
+      "total": 536,
       "wins": 250,
       "stale": false
     },
     "BULL_LONG": {
-      "wr": 20.2,
-      "total": 242,
+      "wr": 20.3,
+      "total": 241,
       "wins": 49,
       "stale": false
     },
@@ -26,26 +26,26 @@
       "stale": false
     },
     "HIGH_VOL_LONG": {
-      "wr": 41.4,
-      "total": 29,
-      "wins": 12,
+      "wr": 21.4,
+      "total": 14,
+      "wins": 3,
       "stale": false
     },
     "HIGH_VOL_SHORT": {
-      "wr": 54.5,
-      "total": 44,
+      "wr": 55.8,
+      "total": 43,
       "wins": 24,
       "stale": false
     },
     "SIDEWAYS_LONG": {
-      "wr": 29.3,
-      "total": 376,
-      "wins": 110,
+      "wr": 28.6,
+      "total": 364,
+      "wins": 104,
       "stale": false
     },
     "SIDEWAYS_SHORT": {
       "wr": 67.4,
-      "total": 3118,
+      "total": 3117,
       "wins": 2100,
       "stale": false
     }
@@ -228,7 +228,7 @@
     "BULL": 51,
     "BEAR": 55,
     "SIDEWAYS": 56,
-    "HIGH_VOL": 58,
+    "HIGH_VOL": 55,
     "DEFAULT": 55
   }
 }

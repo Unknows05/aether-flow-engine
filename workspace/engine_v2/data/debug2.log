@@ -1,0 +1,30 @@
+[EngineV2] [Risk] ETHUSDT: Performance drop: 69.1% but still trading
+[EngineV2] [Risk] ETHUSDT: HIGH_WR_BOOST: SIDEWAYS+SHORT (learned:87.6%(9800t,conf:100%)) — confidence boosted -5
+[EngineV2] [Risk] SOLUSDT: Performance drop: 69.1% but still trading
+[EngineV2] [Risk] SOLUSDT: HIGH_WR_BOOST: SIDEWAYS+SHORT (learned:87.6%(9800t,conf:100%)) — confidence boosted -5
+[EngineV2] [Risk] SOLUSDT: SUPPORT_NEARBY: Wall 0.45% below entry
+🔍 Running debug scan for 3 coins...
+
+BTCUSDT:
+  signal=WAIT score=47.8 conf=47
+  regime=SIDEWAYS patterns=['Double Top']
+  risk_blocked=None risk_reason=None
+  risk_check=None
+  session=NEW_YORK
+  microstructure={'sentiment': 'NEUTRAL', 'sentiment_confidence': 0, 'signals': [], 'whale_position': 0.4501, 'liquidation_pressure': 'neutral'}
+
+ETHUSDT:
+  signal=SHORT score=25.477 conf=72
+  regime=SIDEWAYS patterns=['Double Top', 'Support Breakdown']
+  risk_blocked=None risk_reason=None
+  risk_check={'allowed': True, 'reason': 'OK', 'risk_score': 61.6, 'recommended_position': 0.154, 'position_reduction': 1.0, 'confidence_penalty': -5, 'warnings': ['Performance drop: 69.1% but still trading', 'HIGH_WR_BOOST: SIDEWAYS+SHORT (learned:87.6%(9800t,conf:100%)) — confidence boosted -5'], 'microstructure': {'liquidation_pressure': 'neutral', 'whale_aligned': True, 'sentiment_extreme': False, 'wall_nearby': False}}
+  session=NEW_YORK
+  microstructure={'sentiment': 'NEUTRAL', 'sentiment_confidence': 0, 'signals': [], 'whale_position': 0.5615, 'liquidation_pressure': 'neutral'}
+
+SOLUSDT:
+  signal=SHORT score=23.877000000000002 conf=73
+  regime=SIDEWAYS patterns=['Double Top', 'Support Breakdown']
+  risk_blocked=None risk_reason=None
+  risk_check={'allowed': True, 'reason': 'OK', 'risk_score': 56.9, 'recommended_position': 0.142, 'position_reduction': 1.0, 'confidence_penalty': -5, 'warnings': ['Performance drop: 69.1% but still trading', 'HIGH_WR_BOOST: SIDEWAYS+SHORT (learned:87.6%(9800t,conf:100%)) — confidence boosted -5', 'SUPPORT_NEARBY: Wall 0.45% below entry'], 'microstructure': {'liquidation_pressure': 'neutral', 'whale_aligned': True, 'sentiment_extreme': False, 'wall_nearby': True}}
+  session=NEW_YORK
+  microstructure={'sentiment': 'NEUTRAL', 'sentiment_confidence': 0, 'signals': [], 'whale_position': 0.6546, 'liquidation_pressure': 'neutral'}

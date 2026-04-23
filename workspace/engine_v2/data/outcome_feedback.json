@@ -1,0 +1,234 @@
+{
+  "timestamp": "2026-04-24T00:28:16.104595",
+  "regime_signal_wr": {
+    "BEAR_LONG": {
+      "wr": 50.0,
+      "total": 2,
+      "wins": 1,
+      "stale": true
+    },
+    "BEAR_SHORT": {
+      "wr": 46.6,
+      "total": 536,
+      "wins": 250,
+      "stale": false
+    },
+    "BULL_LONG": {
+      "wr": 20.3,
+      "total": 241,
+      "wins": 49,
+      "stale": false
+    },
+    "BULL_SHORT": {
+      "wr": 73.7,
+      "total": 342,
+      "wins": 252,
+      "stale": false
+    },
+    "HIGH_VOL_LONG": {
+      "wr": 21.4,
+      "total": 14,
+      "wins": 3,
+      "stale": false
+    },
+    "HIGH_VOL_SHORT": {
+      "wr": 55.8,
+      "total": 43,
+      "wins": 24,
+      "stale": false
+    },
+    "SIDEWAYS_LONG": {
+      "wr": 28.6,
+      "total": 364,
+      "wins": 104,
+      "stale": false
+    },
+    "SIDEWAYS_SHORT": {
+      "wr": 67.4,
+      "total": 3117,
+      "wins": 2100,
+      "stale": false
+    }
+  },
+  "session_wr": {
+    "LONDON": {
+      "wr": 30.7,
+      "total": 969,
+      "wins": 297
+    },
+    "NEW_YORK": {
+      "wr": 71.5,
+      "total": 674,
+      "wins": 482
+    },
+    "OFF_HOURS": {
+      "wr": 79.3,
+      "total": 615,
+      "wins": 488
+    },
+    "ASIA": {
+      "wr": 60.0,
+      "total": 3704,
+      "wins": 2224
+    }
+  },
+  "coin_wr": {
+    "1000FLOKIUSDT": {
+      "wr": 49.0,
+      "total": 200,
+      "wins": 98
+    },
+    "1000PEPEUSDT": {
+      "wr": 61.0,
+      "total": 213,
+      "wins": 130
+    },
+    "AAVEUSDT": {
+      "wr": 53.3,
+      "total": 182,
+      "wins": 97
+    },
+    "ADAUSDT": {
+      "wr": 62.0,
+      "total": 208,
+      "wins": 129
+    },
+    "APTUSDT": {
+      "wr": 49.2,
+      "total": 199,
+      "wins": 98
+    },
+    "ARBUSDT": {
+      "wr": 46.5,
+      "total": 202,
+      "wins": 94
+    },
+    "ATOMUSDT": {
+      "wr": 39.2,
+      "total": 171,
+      "wins": 67
+    },
+    "AVAXUSDT": {
+      "wr": 63.2,
+      "total": 201,
+      "wins": 127
+    },
+    "BNBUSDT": {
+      "wr": 61.7,
+      "total": 206,
+      "wins": 127
+    },
+    "BTCUSDT": {
+      "wr": 47.4,
+      "total": 175,
+      "wins": 83
+    },
+    "DOGEUSDT": {
+      "wr": 60.2,
+      "total": 206,
+      "wins": 124
+    },
+    "DOTUSDT": {
+      "wr": 53.3,
+      "total": 195,
+      "wins": 104
+    },
+    "ETHUSDT": {
+      "wr": 52.4,
+      "total": 185,
+      "wins": 97
+    },
+    "FETUSDT": {
+      "wr": 59.4,
+      "total": 217,
+      "wins": 129
+    },
+    "FILUSDT": {
+      "wr": 62.2,
+      "total": 185,
+      "wins": 115
+    },
+    "INJUSDT": {
+      "wr": 55.7,
+      "total": 212,
+      "wins": 118
+    },
+    "LINKUSDT": {
+      "wr": 70.8,
+      "total": 202,
+      "wins": 143
+    },
+    "NEARUSDT": {
+      "wr": 50.5,
+      "total": 210,
+      "wins": 106
+    },
+    "ONDOUSDT": {
+      "wr": 65.8,
+      "total": 196,
+      "wins": 129
+    },
+    "OPUSDT": {
+      "wr": 58.8,
+      "total": 194,
+      "wins": 114
+    },
+    "ORDIUSDT": {
+      "wr": 50.0,
+      "total": 224,
+      "wins": 112
+    },
+    "RENDERUSDT": {
+      "wr": 43.8,
+      "total": 203,
+      "wins": 89
+    },
+    "SEIUSDT": {
+      "wr": 73.9,
+      "total": 188,
+      "wins": 139
+    },
+    "SOLUSDT": {
+      "wr": 68.4,
+      "total": 196,
+      "wins": 134
+    },
+    "STXUSDT": {
+      "wr": 73.5,
+      "total": 196,
+      "wins": 144
+    },
+    "SUIUSDT": {
+      "wr": 60.7,
+      "total": 211,
+      "wins": 128
+    },
+    "TIAUSDT": {
+      "wr": 62.0,
+      "total": 208,
+      "wins": 129
+    },
+    "UNIUSDT": {
+      "wr": 67.6,
+      "total": 176,
+      "wins": 119
+    },
+    "WIFUSDT": {
+      "wr": 61.7,
+      "total": 214,
+      "wins": 132
+    },
+    "XRPUSDT": {
+      "wr": 72.7,
+      "total": 187,
+      "wins": 136
+    }
+  },
+  "adaptive_thresholds": {
+    "BULL": 51,
+    "BEAR": 55,
+    "SIDEWAYS": 56,
+    "HIGH_VOL": 55,
+    "DEFAULT": 55
+  }
+}
