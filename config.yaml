@@ -58,12 +58,12 @@ timeframe_weights:
   1h: 0.30    # Secondary timeframe
   4h: 0.10    # Long-term trend context
 
-# Signal thresholds (Aggressive Mode - Refined)
+# Signal thresholds (Balanced Mode)
 signal:
-  long_min_score: 55          # RAISED: From 50 to 55. Filter out weak noise.
-  short_min_score: 55         # RAISED: From 50 to 55.
-  high_confidence: 70         # Score threshold for high confidence
-  wait_max_score: 45          # Score below this = WAIT
+  long_min_score: 45          # LOWERED: From 55 to 45. Allow more signals.
+  short_min_score: 45         # LOWERED: From 55 to 45.
+  high_confidence: 65         # Score threshold for high confidence (lowered from 70)
+  wait_max_score: 40          # Score below this = WAIT (lowered from 45)
   require_clear_regime: false # DISABLED: Allow signals during Sideways (Breakout Phase)
   require_volume_confirm: false # DISABLED: Catch moves before volume confirmation
 

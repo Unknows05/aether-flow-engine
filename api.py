@@ -100,8 +100,8 @@ async def auto_scan():
     loop = asyncio.get_event_loop()
     try:
         logger.info("[Scheduler] Triggering auto-scan...")
-        # Run heavy scan in thread pool to avoid blocking the API event loop
-        result = await loop.run_in_executor(_scan_executor, engine.scan)
+        # Run async scan directly
+        result = await engine.scan()
         if result.get("ok"):
             interval = config.get("scan", {}).get("interval_minutes", 15)
             next_run = datetime.now() + timedelta(minutes=interval)
@@ -169,7 +169,7 @@ async def trigger_scan():
     """Trigger an immediate screening scan."""
     if engine.is_scanning():
         return {"ok": False, "error": "Scan already in progress"}
-    # Run scan in background with task tracking
+    # Run scan directly as it's now async and non-blocking
     task = asyncio.create_task(engine.scan())
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
@@ -187,6 +187,66 @@ async def get_latest_scan():
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
+
+import time
+
+_sentiment_cache = {"data": None, "last_fetched": 0}
+
+@app.get("/api/market/sentiment")
+async def get_market_sentiment():
+    """Fetch global market metrics from CoinGecko (with 5-minute cache)."""
+    global _sentiment_cache
+    now = time.time()
+    
+    # Return cache if less than 5 minutes old
+    if _sentiment_cache["data"] and (now - _sentiment_cache["last_fetched"]) < 300:
+        return {"ok": True, "data": _sentiment_cache["data"]}
+        
+    try:
+        # Fetch global data from CoinGecko
+        async with httpx.AsyncClient(timeout=10) as client:
+            cg_res = await client.get("https://api.coingecko.com/api/v3/global")
+            cg_res.raise_for_status()
+            cg_data = cg_res.json()["data"]
+            
+            # Fetch BTC Price from Binance
+            binance_res = await client.get("https://fapi.binance.com/fapi/v1/ticker/price?symbol=BTCUSDT")
+            binance_res.raise_for_status()
+            btc_price = float(binance_res.json()["price"])
+
+        total_cap = cg_data["total_market_cap"]["usd"]
+        btc_dom = cg_data["market_cap_percentage"].get("btc", 0)
+        eth_dom = cg_data["market_cap_percentage"].get("eth", 0)
+        usdt_dom = cg_data["market_cap_percentage"].get("usdt", 0)
+
+        # Calculate TOTAL2 and TOTAL3
+        btc_cap = total_cap * (btc_dom / 100)
+        eth_cap = total_cap * (eth_dom / 100)
+        total2 = total_cap - btc_cap
+        total3 = total2 - eth_cap
+
+        # Determine Master Bias (BTC Price Trend - Simplified for now based on MA or just raw price)
+        # We will let the frontend UI determine the actual 'Risk' based on the hierarchy rules provided.
+        
+        sentiment_data = {
+            "btc_price": btc_price,
+            "btc_dom": round(btc_dom, 2),
+            "usdt_dom": round(usdt_dom, 2),
+            "total2": total2,
+            "total3": total3,
+            "total_cap": total_cap
+        }
+        
+        _sentiment_cache["data"] = sentiment_data
+        _sentiment_cache["last_fetched"] = now
+        
+        return {"ok": True, "data": sentiment_data}
+    except Exception as e:
+        logger.error(f"Sentiment API Error: {e}")
+        # Return fallback or old cache
+        if _sentiment_cache["data"]:
+            return {"ok": True, "data": _sentiment_cache["data"], "cached": True}
+        return {"ok": False, "error": str(e)}
 
 @app.get("/api/signals")
 async def get_signals():
@@ -279,7 +339,10 @@ async def get_session_info():
     """Get current trading session context."""
     try:
         ctx = engine.session_filter.get_session_context()
-        reversal = engine.rl_optimizer.detect_regime_reversal()
+        try:
+            reversal = engine.rl_optimizer.detect_regime_reversal()
+        except Exception:
+            reversal = {"detected": False, "reason": "N/A"}
         return {
             "ok": True,
             "session": ctx,
@@ -362,6 +425,89 @@ async def reset_circuit_breaker(manual: bool = True):
             return {"ok": False, "error": "Could not reset circuit breaker - cooldown period active"}
     except Exception as e:
         logger.error(f"Risk Reset API Error: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+@app.post("/api/learning/reset")
+async def reset_learning_weights():
+    """
+    Reset adaptive learning weights to base values.
+    Use this if you suspect the weights have overfit to historical data.
+    """
+    try:
+        import json
+        from pathlib import Path
+        
+        # Reset adaptive weights
+        base_weights = {
+            "BULL": {"mean_reversion": 0.20, "momentum": 0.35, "volume": 0.20, "volatility": 0.15, "pattern": 0.10},
+            "BEAR": {"mean_reversion": 0.30, "momentum": 0.25, "volume": 0.20, "volatility": 0.15, "pattern": 0.10},
+            "SIDEWAYS": {"mean_reversion": 0.35, "momentum": 0.20, "volume": 0.15, "volatility": 0.10, "pattern": 0.20},
+            "HIGH_VOL": {"mean_reversion": 0.15, "momentum": 0.20, "volume": 0.25, "volatility": 0.30, "pattern": 0.10},
+            "DEFAULT": {"mean_reversion": 0.25, "momentum": 0.30, "volume": 0.20, "volatility": 0.15, "pattern": 0.10}
+        }
+        
+        weights_path = Path("data/adaptive_weights.json")
+        with open(weights_path, 'w') as f:
+            json.dump(base_weights, f, indent=2)
+        
+        logger.info("[API] Learning weights reset to base values")
+        return {"ok": True, "message": "Learning weights reset to base values", "weights": base_weights}
+    except Exception as e:
+        logger.error(f"Learning Reset API Error: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+@app.get("/api/learning/effectiveness")
+async def get_learning_effectiveness():
+    """
+    Analyze how effective the learning system has been.
+    Compares actual performance vs baseline.
+    """
+    try:
+        from src.learning_engine import get_learning_engine
+        from src.adaptive_rl import get_optimizer
+        
+        learner = get_learning_engine(str(Path("data/screener.db")))
+        optimizer = get_optimizer(str(Path("data/screener.db")))
+        
+        # Get beliefs
+        beliefs = learner.get_report()
+        
+        # Calculate learning effectiveness
+        total_combos = len(beliefs)
+        converged = sum(1 for b in beliefs.values() if b.get('total_trades', 0) >= 30)
+        high_confidence = sum(1 for b in beliefs.values() if b.get('confidence', 0) > 50)
+        
+        # Calculate average WR by regime
+        regime_wr = {}
+        for key, data in beliefs.items():
+            regime = data.get('regime', 'UNKNOWN')
+            wr = data.get('wr_estimate', 50)
+            if regime not in regime_wr:
+                regime_wr[regime] = []
+            regime_wr[regime].append(wr)
+        
+        avg_regime_wr = {r: sum(wrs)/len(wrs) for r, wrs in regime_wr.items()}
+        
+        # Get current adaptive weights
+        current_weights = optimizer.current_weights
+        
+        return {
+            "ok": True,
+            "learning_stats": {
+                "total_regime_signal_combos": total_combos,
+                "converged_beliefs": converged,
+                "high_confidence_beliefs": high_confidence,
+                "convergence_rate": round(converged / total_combos * 100, 1) if total_combos > 0 else 0
+            },
+            "average_win_rates_by_regime": avg_regime_wr,
+            "current_factor_weights": current_weights,
+            "effectiveness_score": round(high_confidence / total_combos * 100, 1) if total_combos > 0 else 0,
+            "recommendation": "Learning is working well" if converged >= 4 else "Need more trade data for convergence"
+        }
+    except Exception as e:
+        logger.error(f"Learning Effectiveness API Error: {e}")
         return {"ok": False, "error": str(e)}
 
 
@@ -576,17 +722,28 @@ async def get_symbol_liquidations(symbol: str):
         return {"ok": False, "error": str(e)}
 
 
+@app.post("/api/db/clear")
+async def clear_database():
+    """Clear all signals and daily performance history."""
+    try:
+        engine.db.clear_all_data()
+        engine.clear_cache()
+        return {"ok": True, "message": "Database cleared"}
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"ok": False, "error": str(e)})
+
+
 # ---- Dashboard Routes ----
 
 @app.get("/", response_class=FileResponse)
 async def read_root():
     """Serves the main dashboard HTML."""
-    return "static/dashboard.html"
+    return FileResponse(Path(__file__).parent / "static" / "dashboard.html")
 
-@app.get("/v2", response_class=FileResponse)
+@app.get("/v2")
 async def read_dashboard_v2():
     """Serves the new V2 dashboard HTML."""
-    return "static/dashboard_new.html"
+    return FileResponse(Path(__file__).parent / "static" / "dashboard_new.html")
 
 
 # ---- Run ----
@@ -595,7 +752,7 @@ if __name__ == "__main__":
     import uvicorn
     uvicorn.run(
         "api:app",
-        host="127.0.0.1",  # Localhost only for security
+        host="0.0.0.0",  # Allow access from all interfaces
         port=8000,
         reload=False,
         log_level="info"

@@ -87,20 +87,30 @@ class ScreenerDB:
         self.conn.commit()
 
     def save_signals(self, timestamp: str, results: list[dict]):
-        """Save new signals to database."""
+        """Save new signals to database. Deduplicates active signals."""
         c = self.conn.cursor()
         scan_date = self.scan_date_from_ts(timestamp)
         count = 0
 
-        # Batch insert with IGNORE for duplicates (more efficient than N+1 queries)
+        # Filter signals: only insert if there's no existing OPEN signal for this symbol and direction
         signals_to_insert = []
         for r in results:
             sig = r.get("signal", "WAIT")
-            if sig in ("LONG", "SHORT"):
-                signals_to_insert.append((
-                    timestamp, r["symbol"], sig, r.get("entry"), r.get("sl"),
-                    r.get("tp"), r.get("confidence", 0), r.get("regime", ""), scan_date
-                ))
+            if sig not in ("LONG", "SHORT"):
+                continue
+            
+            symbol = r.get("symbol")
+            
+            # Check if there's an existing OPEN signal for this symbol and signal type
+            # This prevents duplicating signals every scan cycle
+            c.execute("SELECT id FROM signals WHERE symbol = ? AND signal = ? AND result = 'OPEN' LIMIT 1", (symbol, sig))
+            if c.fetchone():
+                continue
+                
+            signals_to_insert.append((
+                timestamp, symbol, sig, r.get("entry"), r.get("sl"),
+                r.get("tp"), r.get("confidence", 0), r.get("regime", ""), scan_date
+            ))
 
         if signals_to_insert:
             # Use INSERT OR IGNORE with UNIQUE constraint check at DB level
@@ -118,12 +128,12 @@ class ScreenerDB:
             logger.info(f"[DB] Saved {count} new signals")
 
     def check_outcomes(self, prices: dict[str, float]):
-        """Check all OPEN signals against current prices for SL/TP hits."""
+        """Check all OPEN signals against current prices for SL/TP hits and Timeouts."""
         c = self.conn.cursor()
 
         # Fetch all OPEN or PENDING signals (only active trades)
         c.execute("""
-            SELECT id, symbol, signal, sl, tp, entry_price, scan_date
+            SELECT id, symbol, signal, sl, tp, entry_price, scan_date, timestamp
             FROM signals
             WHERE result IN ('OPEN', 'PENDING')
         """)
@@ -145,25 +155,48 @@ class ScreenerDB:
             entry = row["entry_price"]
             sl = row["sl"]
             tp = row["tp"]
+            ts_str = row["timestamp"]
 
             if sl is None or tp is None or entry is None:
                 continue
 
+            # Time-Based Exit (24h timeout)
+            is_timeout = False
+            try:
+                sig_time = datetime.fromisoformat(ts_str)
+                hours_open = (now - sig_time).total_seconds() / 3600
+                is_timeout = hours_open >= 24.0
+            except ValueError:
+                pass
+
             result = self._check_signal_outcome(signal_type, cur_price, sl, tp)
 
-            if result:
+            if result or is_timeout:
+                if not result and is_timeout:
+                    is_profit = (signal_type == "LONG" and cur_price > entry) or (signal_type == "SHORT" and cur_price < entry)
+                    result = "WIN" if is_profit else "LOSS"
+                    reason = "TIME_EXIT (PROFIT)" if is_profit else "TIME_EXIT (LOSS)"
+                else:
+                    reason = "STOP LOSS HIT" if result == "LOSS" else "TAKE PROFIT HIT"
+
+                # Calculate pnl_pct for Profit Factor
+                pnl_pct = 0.0
+                if signal_type == "LONG":
+                    pnl_pct = (cur_price - entry) / entry * 100
+                elif signal_type == "SHORT":
+                    pnl_pct = (entry - cur_price) / entry * 100
+
                 exit_ts = now.isoformat()
-                reason = "STOP LOSS HIT" if result == "LOSS" else "TAKE PROFIT HIT"
-                updates.append((result, cur_price, exit_ts, reason, cur_price, sid))
+                updates.append((result, cur_price, exit_ts, reason, cur_price, pnl_pct, sid))
                 dates_to_recalc.add(row["scan_date"])
                 updated += 1
-                logger.info(f"[DB] Signal #{sid} {sym} {signal_type} -> {result} at {cur_price:.4f} ({reason})")
+                logger.info(f"[DB] Signal #{sid} {sym} {signal_type} -> {result} at {cur_price:.4f} ({reason}) PNL: {pnl_pct:.2f}%")
 
         if updates:
             c.executemany(
                 """UPDATE signals
                    SET result=?, exit_price=?, exit_timestamp=?,
-                       exit_reason=?, final_price=?
+                       exit_reason=?, final_price=?, pnl_pct=?
                    WHERE id=?""",
                 updates
             )
@@ -194,9 +227,12 @@ class ScreenerDB:
         if date is None:
             date = datetime.now().strftime("%Y-%m-%d")
 
-        c.execute("SELECT COUNT(*) as total, SUM(signal='LONG') as longs, "
-                  "SUM(signal='SHORT') as shorts, SUM(result='WIN') as wins, "
-                  "SUM(result='LOSS') as losses, SUM(result='OPEN') as opens FROM signals WHERE scan_date=?", (date,))
+        c.execute("""SELECT COUNT(*) as total, SUM(signal='LONG') as longs, 
+                  SUM(signal='SHORT') as shorts, SUM(result='WIN') as wins, 
+                  SUM(result='LOSS') as losses, SUM(result='OPEN') as opens,
+                  SUM(CASE WHEN pnl_pct > 0 THEN pnl_pct ELSE 0 END) as gross_profit,
+                  SUM(CASE WHEN pnl_pct < 0 THEN ABS(pnl_pct) ELSE 0 END) as gross_loss
+                  FROM signals WHERE scan_date=?""", (date,))
         row = c.fetchone()
 
         total = row["total"] or 0
@@ -205,21 +241,33 @@ class ScreenerDB:
         opens = row["opens"] or 0
         wr = calculate_win_rate(wins, losses)
 
-        c.execute("INSERT OR REPLACE INTO daily_stats (scan_date, total_signals, long_count, "
-                  "short_count, wins, losses, open_count, win_rate, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                  (date, total, row["longs"] or 0, row["shorts"] or 0, wins, losses, opens, wr, datetime.now().isoformat()))
+        gp = row["gross_profit"] or 0.0
+        gl = row["gross_loss"] or 0.0
+        pf = gp / gl if gl > 0 else (999.0 if gp > 0 else 0.0)
+
+        c.execute("""INSERT OR REPLACE INTO daily_stats (scan_date, total_signals, long_count, 
+                  short_count, wins, losses, open_count, win_rate, gross_profit, gross_loss, profit_factor, updated_at) 
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                  (date, total, row["longs"] or 0, row["shorts"] or 0, wins, losses, opens, wr, gp, gl, pf, datetime.now().isoformat()))
         self.conn.commit()
 
     def get_summary(self) -> dict:
         """Get overall statistics."""
         c = self.conn.cursor()
-        c.execute("SELECT SUM(result='WIN') as wins, SUM(result='LOSS') as losses, "
-                  "SUM(result='OPEN') as opens FROM signals")
+        c.execute("""SELECT SUM(result='WIN') as wins, SUM(result='LOSS') as losses, 
+                  SUM(result='OPEN') as opens,
+                  SUM(CASE WHEN pnl_pct > 0 THEN pnl_pct ELSE 0 END) as gross_profit,
+                  SUM(CASE WHEN pnl_pct < 0 THEN ABS(pnl_pct) ELSE 0 END) as gross_loss
+                  FROM signals""")
         row = c.fetchone()
         wins = row["wins"] or 0
         losses = row["losses"] or 0
         wr = calculate_win_rate(wins, losses)
-        return {"wins": wins, "losses": losses, "open": row["opens"] or 0, "win_rate": wr}
+        gp = row["gross_profit"] or 0.0
+        gl = row["gross_loss"] or 0.0
+        pf = gp / gl if gl > 0 else (999.0 if gp > 0 else 0.0)
+        
+        return {"wins": wins, "losses": losses, "open": row["opens"] or 0, "win_rate": wr, "profit_factor": pf}
 
     def scan_date_from_ts(self, timestamp: str) -> str:
         return datetime.fromisoformat(timestamp).strftime("%Y-%m-%d")
@@ -320,7 +368,7 @@ class ScreenerDB:
             return []
 
     def get_daily_performance(self, days: int = 7) -> list[dict]:
-        """Get daily performance stats with SL/TP averages for time ranges."""
+        """Get daily performance stats with Profit Factor for time ranges."""
         try:
             c = self.conn.cursor()
             c.execute("""
@@ -330,10 +378,8 @@ class ScreenerDB:
                     SUM(CASE WHEN result='WIN' THEN 1 ELSE 0 END) as wins,
                     SUM(CASE WHEN result='LOSS' THEN 1 ELSE 0 END) as losses,
                     SUM(CASE WHEN result IN ('OPEN','PENDING') THEN 1 ELSE 0 END) as opens,
-                    ROUND(AVG(CASE WHEN result IN ('WIN','LOSS') AND sl IS NOT NULL AND entry_price > 0
-                        THEN ABS(sl - entry_price) / entry_price * 100 END), 2) as avg_sl_pct,
-                    ROUND(AVG(CASE WHEN result IN ('WIN','LOSS') AND tp IS NOT NULL AND entry_price > 0
-                        THEN ABS(tp - entry_price) / entry_price * 100 END), 2) as avg_tp_pct,
+                    SUM(CASE WHEN pnl_pct > 0 THEN pnl_pct ELSE 0 END) as gross_profit,
+                    SUM(CASE WHEN pnl_pct < 0 THEN ABS(pnl_pct) ELSE 0 END) as gross_loss,
                     SUM(CASE WHEN signal='LONG' THEN 1 ELSE 0 END) as longs,
                     SUM(CASE WHEN signal='SHORT' THEN 1 ELSE 0 END) as shorts
                 FROM signals
@@ -349,11 +395,30 @@ class ScreenerDB:
                 losses = d.get('losses', 0) or 0
                 total_closed = wins + losses
                 d['win_rate'] = round(wins / total_closed * 100, 1) if total_closed > 0 else 0
+                
+                gp = d.get('gross_profit') or 0.0
+                gl = d.get('gross_loss') or 0.0
+                pf = gp / gl if gl > 0 else (999.0 if gp > 0 else 0.0)
+                d['profit_factor'] = round(pf, 2)
+                
                 result.append(d)
             return result
         except Exception as e:
             logger.error(f"[DB] get_daily_performance error: {e}")
             return []
+
+    def clear_all_data(self):
+        """Wipe all signals and daily stats."""
+        try:
+            with self._write_lock:
+                c = self.conn.cursor()
+                c.execute("DELETE FROM signals")
+                c.execute("DELETE FROM daily_stats")
+                self.conn.commit()
+            logger.info("[DB] All data cleared successfully")
+        except Exception as e:
+            logger.error(f"[DB] Failed to clear data: {e}")
+            raise e
 
     def close(self):
         self.conn.close()

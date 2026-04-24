@@ -279,6 +279,24 @@ class OnlineLearningEngine:
                 base = min(65, base + 2)
         
         return base
+
+    def evaluate_feature_importance(self, historical_signals: list):
+        """
+        Evaluate which market features lead to SL hits.
+        Analyzes BTC Dominance, Funding, and Volatility context.
+        """
+        failures = [s for s in historical_signals if s.get('result') == 'LOSS']
+        if not failures: return {}
+        
+        # Analyze common traits in failures
+        importance = {
+            "high_funding_risk": sum(1 for s in failures if abs(s.get('funding', 0)) > 0.01) / len(failures),
+            "btc_dominance_risk": sum(1 for s in failures if s.get('btc_dom_change', 0) > 0.005) / len(failures)
+        }
+        
+        logger.info(f"[Learning] Feature Importance (Risk): {importance}")
+        return importance
+
     
     def get_report(self) -> dict:
         report = {}

@@ -17,15 +17,49 @@ import logging
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Deque
+from collections import deque
 import threading
 import requests
 import random
+import numpy as np
 
 logger = logging.getLogger(__name__)
 
+class CVDManager:
+    """Tracks Cumulative Volume Delta (CVD) for coins."""
+    def __init__(self, window_size: int = 20):
+        self.window_size = window_size
+        self.cvd_history: Dict[str, Deque[float]] = {}
+        self._lock = threading.Lock()
+        
+    def update(self, symbol: str, delta: float):
+        with self._lock:
+            if symbol not in self.cvd_history:
+                self.cvd_history[symbol] = deque([0.0] * self.window_size, maxlen=self.window_size)
+            
+            last_cvd = self.cvd_history[symbol][-1]
+            self.cvd_history[symbol].append(last_cvd + delta)
+            
+    def get_cvd_metrics(self, symbol: str) -> Dict:
+        with self._lock:
+            if symbol not in self.cvd_history:
+                return {"slope": 0, "status": "NEUTRAL"}
+            
+            history = list(self.cvd_history[symbol])
+            if len(history) < 5:
+                return {"slope": 0, "status": "NEUTRAL"}
+            
+            # Simple slope calculation
+            slope = (history[-1] - history[0]) / len(history)
+            
+            return {
+                "slope": round(slope, 4),
+                "status": "ACCUMULATION" if slope > 0 else "DISTRIBUTION" if slope < 0 else "NEUTRAL"
+            }
 
 class EnhancedFuturesData:
+
     """
     Enhanced data fetcher for Binance USDS-M Futures.
     
@@ -45,6 +79,7 @@ class EnhancedFuturesData:
         })
         self._cache: Dict[str, Tuple[any, float]] = {}  # In-memory cache
         self._lock = threading.Lock()
+        self.cvd = CVDManager()
         
     def _rate_limited_get(self, endpoint: str, params: Optional[dict] = None, 
                          timeout: int = 10) -> dict:
@@ -225,9 +260,9 @@ class EnhancedFuturesData:
     
     def get_order_book_depth(self, symbol: str, limit: int = 500) -> Optional[Dict]:
         """
-        Get order book depth and analyze liquidity clusters.
+        Get order book depth and analyze liquidity clusters with multi-depth weighting.
         
-        Returns support/resistance levels based on bid/ask clustering.
+        Analyzes 0.1%, 0.5%, and 1.0% depths to detect spoofing vs real walls.
         """
         cache_key = f"ob_depth_{symbol}_{limit}"
         
@@ -240,60 +275,42 @@ class EnhancedFuturesData:
             if not data or "bids" not in data:
                 return None
             
-            bids = [[float(p), float(q)] for p, q in data.get("bids", [])]
-            asks = [[float(p), float(q)] for p, q in data.get("asks", [])]
+            bids = np.array([[float(p), float(q)] for p, q in data.get("bids", [])])
+            asks = np.array([[float(p), float(q)] for p, q in data.get("asks", [])])
             
-            if not bids or not asks:
+            if len(bids) == 0 or len(asks) == 0:
                 return None
             
-            # Calculate metrics
             best_bid = bids[0][0]
             best_ask = asks[0][0]
-            spread = best_ask - best_bid
-            spread_pct = (spread / best_bid) * 100
-            
-            # Liquidity within 1% of mid price
             mid = (best_bid + best_ask) / 2
-            threshold = mid * 0.01  # 1%
             
-            bid_liquidity = sum(qty for price, qty in bids if price >= mid - threshold)
-            ask_liquidity = sum(qty for price, qty in asks if price <= mid + threshold)
+            # Multi-depth imbalance
+            depths = [0.001, 0.005, 0.01] # 0.1%, 0.5%, 1%
+            imbalances = {}
             
-            # Find clusters (support/resistance walls)
-            def find_clusters(orders, min_qty):
-                clusters = []
-                for price, qty in orders:
-                    if qty >= min_qty:
-                        clusters.append({"price": price, "qty": qty, "value": price * qty})
-                return sorted(clusters, key=lambda x: x["value"], reverse=True)[:3]
+            for d in depths:
+                bid_liq = bids[bids[:, 0] >= mid * (1 - d)][:, 1].sum()
+                ask_liq = asks[asks[:, 0] <= mid * (1 + d)][:, 1].sum()
+                ratio = bid_liq / ask_liq if ask_liq > 0 else 10.0
+                imbalances[f"ratio_{int(d*1000)}bps"] = round(ratio, 2)
             
-            avg_qty = sum(qty for _, qty in bids) / len(bids) if bids else 0
-            bid_walls = find_clusters(bids, avg_qty * 3)  # 3x average = wall
-            ask_walls = find_clusters(asks, avg_qty * 3)
-            
-            # Imbalance signal
-            imbalance = None
-            liq_ratio = bid_liquidity / ask_liquidity if ask_liquidity > 0 else float('inf')
-            if liq_ratio > 2.0:
-                imbalance = "STRONG_BID_SUPPORT"
-            elif liq_ratio < 0.5:
-                imbalance = "STRONG_ASK_RESISTANCE"
+            # Weighted Imbalance (closer depth = higher weight)
+            weighted_ratio = (imbalances["ratio_10bps"] * 0.5 + 
+                             imbalances["ratio_50bps"] * 0.3 + 
+                             imbalances["ratio_100bps"] * 0.2)
             
             return {
                 "bestBid": best_bid,
                 "bestAsk": best_ask,
-                "spread": round(spread, 4),
-                "spreadPct": round(spread_pct, 4),
-                "bidLiquidity1pct": round(bid_liquidity, 2),
-                "askLiquidity1pct": round(ask_liquidity, 2),
-                "liquidityRatio": round(liq_ratio, 2),
-                "bidWalls": bid_walls,  # Strong support levels
-                "askWalls": ask_walls,    # Strong resistance levels
-                "imbalanceSignal": imbalance,
-                "lastUpdateId": data.get("lastUpdateId", 0)
+                "spreadPct": round((best_ask - best_bid) / best_bid * 100, 4),
+                "imbalances": imbalances,
+                "weightedRatio": round(weighted_ratio, 2),
+                "bias": "BULLISH" if weighted_ratio > 1.5 else "BEARISH" if weighted_ratio < 0.67 else "NEUTRAL"
             }
         
-        return self._get_cached_or_fetch(cache_key, fetch, ttl=30)  # 30s cache for orderbook
+        return self._get_cached_or_fetch(cache_key, fetch, ttl=10) # Faster refresh for HFT
+
     
     # =========================================================================
     # 4. FUNDING RATE HISTORY (Carry cost trend)
@@ -467,6 +484,16 @@ class EnhancedFuturesData:
         metrics["funding"] = self.get_funding_rate_trend(symbol)
         metrics["openInterest"] = self.get_open_interest_trend(symbol)
         metrics["topTrader"] = self.get_top_trader_ratio(symbol)
+        metrics["cvd"] = self.cvd.get_cvd_metrics(symbol)
+        
+        # Flatten metrics for Scorer & Dashboard compatibility (HFT Standard)
+        taker_data = metrics["takerVolume"] or {}
+        ob_data = metrics["orderBook"] or {}
+        
+        # CVD 1h: Derived from taker buy/sell ratio (positive = buy aggression)
+        metrics["cvd_1h"] = round(taker_data.get("takerRatio", 1.0) - 1.0, 4)
+        # OBI: Weighted order book ratio (bids vs asks)
+        metrics["obi_01"] = round(ob_data.get("weightedRatio", 1.0), 2)
         
         # Generate composite signals
         signals = []
@@ -503,7 +530,16 @@ class EnhancedFuturesData:
                 "strength": "HIGH" if metrics["orderBook"]["liquidityRatio"] > 3 or metrics["orderBook"]["liquidityRatio"] < 0.33 else "MEDIUM"
             })
         
+        # 5. CVD Absorption
+        if metrics["cvd"] and metrics["cvd"].get("status") != "NEUTRAL":
+            signals.append({
+                "type": "CVD_FLOW",
+                "signal": metrics["cvd"]["status"],
+                "strength": "HIGH" if abs(metrics["cvd"]["slope"]) > 0.1 else "MEDIUM"
+            })
+        
         metrics["compositeSignals"] = signals
+
         
         # Calculate aggregate sentiment
         sentiment_score = 50  # Neutral

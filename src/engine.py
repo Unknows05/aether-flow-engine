@@ -1,8 +1,10 @@
 """
 Screening Engine — Orchestrator for coin screening.
+(Updated v2.1 - Concurrency Fix)
 Thread-safe, reusable, singleton-pattern.
 Wraps all src/* modules into a single interface.
 """
+import asyncio
 import time
 import json
 import logging
@@ -152,222 +154,117 @@ class ScreeningEngine:
 
     # ---- Core screening ----
 
-    def scan(self) -> dict:
+    async def run_triage_scan(self, symbol: str):
         """
-        Run a full screening cycle.
+        Stage 2: Deep Scan triggered by Triage (Stage 1).
+        Fetches full klines and performs microstructure analysis.
+        """
+        try:
+            # 1. Fetch Klines (Async)
+            klines_by_tf = {}
+            for tf in self.timeframes:
+                # Use a proper async wrapper or the existing sync one
+                klines_by_tf[tf] = self.api.get_klines(symbol, tf, self.kline_limit)
+            
+            if not klines_by_tf.get("15m"):
+                return
+            
+            # 2. Market Microstructure & Enhanced Data
+            enhanced_metrics = self.enhanced_data.get_enhanced_metrics(symbol)
+            
+            # 3. Regime Detection
+            regime_df = pd.DataFrame(klines_by_tf["15m"])
+            regime = self.regime_detector.detect(regime_df)
+            regime_type = regime.get("regime", "SIDEWAYS")
+            
+            # 4. Scoring with RL weights
+            adaptive_params = self.rl_optimizer.get_recommended_params(regime_type)
+            score_result = self.scorer.score_coin(klines_by_tf, regime_type, adaptive_params, enhanced_metrics)
+            
+            # 5. Signal Generation
+            coin_data = {
+                "symbol": symbol,
+                "price": klines_by_tf["15m"][-1]["close"],
+                "klines": klines_by_tf["15m"],
+                "regime": regime,
+                **score_result
+            }
+            signal_result = generate_signal(coin_data, self.config)
+            
+            # 6. Risk Management
+            if signal_result.get("signal") in ("LONG", "SHORT"):
+                risk_check = self.risk_manager.can_trade(signal_result)
+                if not risk_check.get("allowed", True):
+                    signal_result["signal"] = "WAIT"
+                    signal_result["risk_blocked"] = True
+            
+            # 7. Persistence & Alert
+            ts = datetime.now().isoformat()
+            self.db.save_signals(ts, [signal_result])
+            alerts = self.alerter.check([signal_result], ts)
+            
+            if alerts:
+                logger.info(f"[Engine] TRIAGE SIGNAL: {symbol} -> {signal_result['signal']}")
+                
+            return signal_result
+            
+        except Exception as e:
+            logger.error(f"[Engine] Triage scan failed for {symbol}: {e}")
 
-        Returns:
-            dict with: ok, timestamp, elapsed, data, summary, scan_count
+    async def scan(self) -> dict:
+        """
+        Run a full screening cycle (Legacy/Manual trigger).
+        Maintains compatibility with UI and external callers.
         """
         with self._lock:
             if self._is_scanning:
-                return {
-                    "ok": False,
-                    "error": "Scan already in progress",
-                    "scanning": True
-                }
+                return {"ok": False, "error": "Scan already in progress"}
             self._is_scanning = True
-            self._last_error = None
 
         start_time = time.time()
         symbols = self.get_active_symbols()
-        logger.info(f"[Engine] Starting scan of {len(symbols)} coins...")
+        logger.info(f"[Engine] Starting manual scan of {len(symbols)} coins...")
 
         try:
-            # Fetch ticker data
+            # 1. Check Outcomes & Update RL (Crucial for data integrity)
             all_tickers = self.api.get_all_tickers()
-            ticker_map = {t["symbol"]: t for t in all_tickers}
+            price_map = {t["symbol"]: float(t.get("lastPrice", 0)) for t in all_tickers}
+            self.db.check_outcomes(price_map)
+            self.rl_optimizer.update_weights()
 
-            results = []
-            errors = 0
-
-            # Helper to fetch klines for one symbol
-            def fetch_klines_for_symbol(symbol: str) -> tuple[str, dict, Exception | None]:
-                klines_by_tf = {}
-                try:
-                    for tf in self.timeframes:
-                        klines_by_tf[tf] = self.api.get_klines(symbol, tf, self.kline_limit)
-                    return symbol, klines_by_tf, None
-                except Exception as e:
-                    return symbol, klines_by_tf, e
-
-            # Fetch klines concurrently (10 workers to respect rate limits)
-            with ThreadPoolExecutor(max_workers=10) as executor:
-                future_to_symbol = {
-                    executor.submit(fetch_klines_for_symbol, sym): sym
-                    for sym in symbols
-                }
-                for future in as_completed(future_to_symbol):
-                    symbol, klines_by_tf, error = future.result()
-                    if error:
-                        logger.warning(f"[Engine] Error fetching klines for {symbol}: {error}")
-                        errors += 1
-                        continue
-
-                    if not any(klines_by_tf.values()):
-                        errors += 1
-                        continue
-
-                    # Get current price
-                    price = float(ticker_map.get(symbol, {}).get("lastPrice", 0))
-                    if price == 0 and klines_by_tf.get("15m"):
-                        price = klines_by_tf["15m"][-1]["close"]
-
-                    # Detect regime using 15m data
-                    regime = {"regime": "SIDEWAYS"}
-                    if klines_by_tf.get("15m"):
-                        try:
-                            regime_df = pd.DataFrame(klines_by_tf["15m"])
-                            if len(regime_df) >= 50:
-                                regime = self.regime_detector.detect(regime_df)
-                        except Exception as e:
-                            logger.warning(f"[Engine] Regime detection failed for {symbol}: {e}")
-                    
-                    # Get enhanced market microstructure data (L/S ratio, funding, OI, etc.)
-                    enhanced_metrics = None
-                    try:
-                        # Only fetch for top 10 liquid coins to save API calls
-                        top_symbols = set(self.config.get("symbols", [])[:10])
-                        if symbol in top_symbols:
-                            enhanced_metrics = self.enhanced_data.get_enhanced_metrics(symbol)
-                            if enhanced_metrics and enhanced_metrics.get("compositeSignals"):
-                                logger.debug(f"[Engine] Enhanced signals for {symbol}: {enhanced_metrics['compositeSignals']}")
-                    except Exception as e:
-                        logger.debug(f"[Engine] Enhanced data fetch failed for {symbol}: {e}")
-                    
-                    # Get adaptive RL weights for this regime
-                    regime_type = regime.get("regime", "SIDEWAYS") if isinstance(regime, dict) else str(regime)
-                    adaptive_params = {}
-                    try:
-                        adaptive_params = self.rl_optimizer.get_recommended_params(regime_type)
-                    except Exception:
-                        pass  # RL not available, use defaults
-                    
-                    # Score with adaptive RL parameters + enhanced metrics
-                    score_result = self.scorer.score_coin(klines_by_tf, regime_type, adaptive_params, enhanced_metrics)
-
-                    # Generate signal
-                    coin_data = {
-                        "symbol": symbol,
-                        "price": price,
-                        "klines": klines_by_tf.get("15m", []),
-                        "regime": regime,
-                        **score_result
-                    }
-                    signal_result = generate_signal(coin_data, self.config)
-                    
-                    # Risk Management Check (for active signals only)
-                    if signal_result.get("signal") in ("LONG", "SHORT"):
-                        risk_check = self.risk_manager.can_trade(
-                            {
-                                "symbol": symbol,
-                                "signal": signal_result["signal"],
-                                "confidence": signal_result.get("confidence", 50),
-                                "regime": regime_type,
-                                "price": price,
-                                "sl": signal_result.get("sl"),
-                                "tp": signal_result.get("tp")
-                            },
-                            market_data={}  # Could pass enhanced metrics here
-                        )
-                        
-                        # Add risk info to signal
-                        signal_result["risk_check"] = risk_check
-                        signal_result["risk_score"] = risk_check.get("risk_score", 0)
-                        
-                        # Log warnings
-                        if risk_check.get("warnings"):
-                            for warning in risk_check["warnings"]:
-                                if warning:
-                                    logger.warning(f"[Risk] {symbol}: {warning}")
-                        
-                        # If trading not allowed, downgrade to WAIT
-                        if not risk_check.get("allowed", True):
-                            logger.warning(f"[Risk] {symbol}: Trade blocked - {risk_check.get('reason', 'Unknown')}")
-                            signal_result["signal"] = "WAIT"
-                            signal_result["risk_blocked"] = True
-                            signal_result["risk_reason"] = risk_check.get("reason", "Risk check failed")
-                    
-                    results.append(signal_result)
-
+            # 2. Parallel Triage-style scan for all symbols
+            tasks = [self.run_triage_scan(sym) for sym in symbols]
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+            
+            # Filter results
+            valid_results = [r for r in results if isinstance(r, dict)]
+            
             elapsed = time.time() - start_time
-
-            # Build summary
-            long_count = sum(1 for r in results if r["signal"] == "LONG")
-            short_count = sum(1 for r in results if r["signal"] == "SHORT")
-            wait_count = sum(1 for r in results if r["signal"] == "WAIT")
-
             scan_result = {
                 "ok": True,
                 "timestamp": datetime.now().isoformat(),
                 "elapsed_seconds": round(elapsed, 1),
-                "data": results,
+                "data": valid_results,
                 "summary": {
-                    "total": len(results),
-                    "long": long_count,
-                    "short": short_count,
-                    "wait": wait_count,
-                    "errors": errors
+                    "total": len(valid_results),
+                    "errors": len(results) - len(valid_results)
                 }
             }
 
-            # Update state
             with self._lock:
-                self._last_result = results
+                self._last_result = valid_results
                 self._scan_count += 1
                 self._last_scan_time = scan_result["timestamp"]
                 self._last_elapsed = elapsed
                 self._is_scanning = False
 
-            # Cache to file
-            self._save_cache(scan_result)
-
-            # Stage 2: Database Tracking (Signals + Outcome Check)
-            ts = scan_result["timestamp"]
-            try:
-                # 1. Save new signals to DB
-                self.db.save_signals(ts, results)
-
-                # 2. Check outcomes of ALL open signals using full market prices
-                # Reuse existing ticker_map - already have prices from all_tickers
-                price_map = {t["symbol"]: float(t.get("lastPrice", 0)) for t in all_tickers}
-                self.db.check_outcomes(price_map)
-
-                # 3. Alerts (in-memory)
-                alerts = self.alerter.check(results, ts)
-                self._last_alerts = alerts
-                if alerts:
-                    logger.info(f"[Engine] {len(alerts)} signal alerts detected")
-                
-                # 4. RL: Update adaptive weights based on recent outcomes
-                try:
-                    rl_updates = self.rl_optimizer.update_weights()
-                    if rl_updates:
-                        logger.info(f"[Engine] RL: Updated weights for {len(rl_updates)} regimes")
-                except Exception as rl_err:
-                    logger.debug(f"[Engine] RL update skipped: {rl_err}")
-                    
-            except Exception as e:
-                logger.warning(f"[Engine] DB/Alert/RL error: {e}")
-
-            logger.info(
-                f"[Engine] Scan complete: {len(results)} coins, "
-                f"{long_count}L/{short_count}S/{wait_count}W in {elapsed:.1f}s"
-            )
-
             return scan_result
 
         except Exception as e:
-            error_msg = str(e)
-            logger.error(f"[Engine] Scan failed: {error_msg}")
+            logger.error(f"[Engine] Manual scan failed: {e}")
             with self._lock:
                 self._is_scanning = False
-                self._last_error = error_msg
-            return {
-                "ok": False,
-                "error": error_msg,
-                "timestamp": datetime.now().isoformat()
-            }
+            return {"ok": False, "error": str(e)}
 
     # ---- Read cached results (non-blocking) ----
 

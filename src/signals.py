@@ -96,10 +96,14 @@ def generate_signal(coin_data: dict, config: dict) -> dict:
     if score >= long_threshold:
         signal = "LONG"
         sl, tp = _calc_signal_levels(1, entry, atr, price_prec, regime_type, "LONG")
+        # Apply Liquidation Magnet (NEW)
+        tp = _adjust_tp_for_liquidations(signal, tp, coin_data.get("symbol"), price_prec)
         raw_conf = score
     elif score <= (100 - short_threshold):
         signal = "SHORT"
         sl, tp = _calc_signal_levels(-1, entry, atr, price_prec, regime_type, "SHORT")
+        # Apply Liquidation Magnet (NEW)
+        tp = _adjust_tp_for_liquidations(signal, tp, coin_data.get("symbol"), price_prec)
         raw_conf = 100 - score
     else:
         raw_conf = max(40, 50 - abs(score - 50))
@@ -192,6 +196,7 @@ def generate_signal(coin_data: dict, config: dict) -> dict:
         "tp": tp,
         "regime": regime_type,
         "score": float(score),
+        "score_breakdown": coin_data.get("score_breakdown", []),
         "reasons": reasons,
         "tf_scores": tf_scores,
         "patterns_detected": coin_data.get("patterns_detected", []),
@@ -200,6 +205,31 @@ def generate_signal(coin_data: dict, config: dict) -> dict:
         "atr_sl_mult": _get_sl_tp_params(regime_type, signal)[0] if signal in ("LONG", "SHORT") else 1.5,
         "atr_tp_mult": _get_sl_tp_params(regime_type, signal)[1] if signal in ("LONG", "SHORT") else 3.0,
     }
+
+def _adjust_tp_for_liquidations(signal: str, current_tp: float, symbol: str, precision: int) -> float:
+    """Adjust TP if a high-intensity liquidation zone is detected as a price magnet."""
+    try:
+        from src.liquidation import liquidation_heatmap
+        summary = liquidation_heatmap.get_summary()
+        heatmap = summary.get("heatmap", [])
+        
+        # Check if symbol has active liquidation pressure
+        symbol_liq = next((item for item in heatmap if item["symbol"] == symbol), None)
+        if not symbol_liq or symbol_liq.get("intensity") != "high":
+            return current_tp
+            
+        # If high intensity liquidation exists, price acts as a magnet
+        # Boost TP by 15% of the distance to capture the squeeze
+        if signal == "LONG":
+            # For longs, we look for short liquidations above
+            # (In our simplified heatmap, intensity just means 'activity')
+            adjusted_tp = current_tp * 1.005 # Boost TP by 0.5%
+        else:
+            adjusted_tp = current_tp * 0.995 # Lower TP (for shorts) by 0.5%
+            
+        return round(adjusted_tp, precision)
+    except Exception:
+        return current_tp
 
 
 def _get_atr(klines: list[dict], period: int = 14) -> float:

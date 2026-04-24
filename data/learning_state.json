@@ -1,5 +1,5 @@
 {
-  "last_updated": "2026-04-24T02:27:12.272652",
+  "last_updated": "2026-04-24T22:38:56.285872",
   "beliefs": {
     "BEAR+LONG": {
       "regime": "BEAR",
@@ -14,32 +14,32 @@
     "BEAR+SHORT": {
       "regime": "BEAR",
       "signal": "SHORT",
-      "alpha": 988.0,
-      "beta": 392.0,
-      "wr_estimate": 71.7,
+      "alpha": 1277.0,
+      "beta": 426.0,
+      "wr_estimate": 75.0,
       "confidence": 100.0,
-      "total_trades": 1376,
-      "last_updated": "2026-04-24T02:27:12.261017"
+      "total_trades": 1699,
+      "last_updated": "2026-04-24T22:38:56.274752"
     },
     "BULL+LONG": {
       "regime": "BULL",
       "signal": "LONG",
       "alpha": 583.0,
-      "beta": 590.0,
-      "wr_estimate": 49.7,
+      "beta": 641.0,
+      "wr_estimate": 47.6,
       "confidence": 100.0,
-      "total_trades": 1169,
-      "last_updated": "2026-04-24T02:27:12.272254"
+      "total_trades": 1220,
+      "last_updated": "2026-04-24T22:38:56.285522"
     },
     "BULL+SHORT": {
       "regime": "BULL",
       "signal": "SHORT",
-      "alpha": 531.0,
+      "alpha": 633.0,
       "beta": 128.0,
-      "wr_estimate": 80.8,
+      "wr_estimate": 83.4,
       "confidence": 100.0,
-      "total_trades": 655,
-      "last_updated": "2026-04-24T02:27:12.270977"
+      "total_trades": 757,
+      "last_updated": "2026-04-24T22:38:56.284887"
     },
     "HIGH_VOL+LONG": {
       "regime": "HIGH_VOL",
@@ -65,21 +65,21 @@
       "regime": "SIDEWAYS",
       "signal": "LONG",
       "alpha": 251.0,
-      "beta": 555.0,
-      "wr_estimate": 31.0,
+      "beta": 589.0,
+      "wr_estimate": 29.8,
       "confidence": 100.0,
-      "total_trades": 802,
-      "last_updated": "2026-04-24T02:27:12.264055"
+      "total_trades": 836,
+      "last_updated": "2026-04-24T22:38:56.278472"
     },
     "SIDEWAYS+SHORT": {
       "regime": "SIDEWAYS",
       "signal": "SHORT",
-      "alpha": 9767.0,
-      "beta": 1227.0,
-      "wr_estimate": 88.9,
+      "alpha": 12623.0,
+      "beta": 1261.0,
+      "wr_estimate": 90.9,
       "confidence": 100.0,
-      "total_trades": 10990,
-      "last_updated": "2026-04-24T02:27:12.272649"
+      "total_trades": 13880,
+      "last_updated": "2026-04-24T22:38:56.285869"
     }
   }
 }
