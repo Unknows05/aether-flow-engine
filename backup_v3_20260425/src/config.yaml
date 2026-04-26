@@ -1,0 +1,48 @@
+# Enhanced Configuration for Websocket-based Monitoring
+
+websocket:
+  enabled: true
+  url: "wss://fstream.binance.com/ws"
+  ping_interval: 20
+  reconnect_delay: 1
+  max_reconnect_delay: 60
+  buffer_size: 10000  # Store 10k latest prices in RAM
+  max_idle_time: 120  # seconds before stream considered dead
+
+# Symbols to monitor (500+ can be loaded from file)
+symbols:
+  - BTCUSDT
+  - ETHUSDT
+  - BNBUSDT
+  - XRPUSDT
+  - ADAUSDT
+  - DOGEUSDT
+  - SOLUSDT
+  - DOTUSDT
+  - AVAXUSDT
+  - LINKUSDT
+  - MATICUSDT
+  - LTCUSDT
+  - BCHUSDT
+  - UNIUSDT
+  - ATOMUSDT
+
+threshold:
+  long_min_score: 45
+  short_min_score: 45
+  high_confidence: 60
+
+learning:
+  rate: 0.15
+  min_train_samples: 10
+  min_test_samples: 10
+
+risk:
+  max_position_pct: 0.10
+  stop_loss_pct: 0.05
+
+session:
+  penalty: 0.08
+
+cache:
+  ttl_minutes: 5

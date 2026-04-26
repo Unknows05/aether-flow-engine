@@ -62,6 +62,8 @@ def _calc_signal_levels(direction: int, entry: float, atr: float,
 
 
 def generate_signal(coin_data: dict, config: dict) -> dict:
+    """Generate signal using adaptive weights and learning engine."""
+
     score = coin_data.get("composite_score", 50)
     tf_metrics = coin_data.get("tf_metrics", {})
     tf_scores = coin_data.get("tf_scores", {})
@@ -70,8 +72,9 @@ def generate_signal(coin_data: dict, config: dict) -> dict:
     regime_type = regime.get("regime", "SIDEWAYS") if isinstance(regime, dict) else str(regime)
 
     signal_config = config.get("signal", {})
-    long_threshold = signal_config.get("long_min_score", 55)
-    short_threshold = signal_config.get("short_min_score", 55)
+    long_threshold = signal_config.get("long_min_score", 45)
+    short_threshold = signal_config.get("short_min_score", 45)
+    adaptive_threshold = signal_config.get("adaptive_threshold", long_threshold)
 
     m15 = tf_metrics.get("15m", {})
     breakout_bull = m15.get("breakout_bull", False)
@@ -90,26 +93,51 @@ def generate_signal(coin_data: dict, config: dict) -> dict:
     sl = None
     tp = None
 
-    # Confidence calibration: flatten extremes to prevent overconfidence
-    # Historical data shows: conf 60s-70s = best WR (62-65%), conf 90s = 48% WR
-    # Use sigmoid-like mapping that caps extreme scores
-    if score >= long_threshold:
-        signal = "LONG"
-        sl, tp = _calc_signal_levels(1, entry, atr, price_prec, regime_type, "LONG")
-        # Apply Liquidation Magnet (NEW)
-        tp = _adjust_tp_for_liquidations(signal, tp, coin_data.get("symbol"), price_prec)
-        raw_conf = score
-    elif score <= (100 - short_threshold):
-        signal = "SHORT"
-        sl, tp = _calc_signal_levels(-1, entry, atr, price_prec, regime_type, "SHORT")
-        # Apply Liquidation Magnet (NEW)
-        tp = _adjust_tp_for_liquidations(signal, tp, coin_data.get("symbol"), price_prec)
-        raw_conf = 100 - score
-    else:
-        raw_conf = max(40, 50 - abs(score - 50))
+    # Get learning engine insights
+    try:
+        from src.learning_engine import get_learning_engine
+        learn_engine = get_learning_engine()
+        wr_estimate, wr_confidence, wr_trades = learn_engine.get_wr_estimate(regime_type, "LONG")
+        position_size = learn_engine.get_position_size(regime_type, "LONG")
+        confidence_adj, _ = learn_engine.get_confidence_adjustment(regime_type, "LONG")
+    except Exception as e:
+        logger.debug(f"Learning engine error: {e}")
+        wr_estimate, wr_confidence, wr_trades = 0.5, 0.0, 0
+        position_size, confidence_adj = 0.5, 0
 
-    # Calibrate: compress extremes with diminishing returns
-    # 50→50, 60→60, 70→68, 80→73, 90→76, 95→78
+    # Apply Learning: Block trade if WR too low or insufficient data
+    if wr_trades >= 10 and wr_estimate < 0.38:
+        signal = "WAIT"
+        confidence = max(40, int(wr_confidence * 100))
+        raw_conf = confidence
+    else:
+        raw_conf = score
+        # Original threshold logic, but use adaptive position sizing
+        if score >= adaptive_threshold:
+            signal = "LONG"
+            sl, tp = _calc_signal_levels(1, entry, atr, price_prec, regime_type, "LONG")
+            # Apply Liquidation Magnet (NEW)
+            tp = _adjust_tp_for_liquidations(signal, tp, coin_data.get("symbol"), price_prec)
+            confidence = int(raw_conf)
+            # Apply position sizing from learning
+            if position_size and isinstance(position_size, (tuple, list)):
+                position_size = position_size[0] if position_size[0] > 0 else position_size[1] if len(position_size) > 1 else 0.5
+            if position_size and position_size > 0:
+                entry = round(entry * (1 - position_size * 0.5), price_prec)
+        elif score <= (100 - short_threshold):
+            signal = "SHORT"
+            sl, tp = _calc_signal_levels(-1, entry, atr, price_prec, regime_type, "SHORT")
+            tp = _adjust_tp_for_liquidations(signal, tp, coin_data.get("symbol"), price_prec)
+            confidence = int(raw_conf)
+            # Apply position sizing from learning
+            if position_size and isinstance(position_size, (tuple, list)):
+                position_size = position_size[0] if position_size[0] > 0 else position_size[1] if len(position_size) > 1 else 0.5
+            if position_size and position_size > 0:
+                entry = round(entry * (1 + position_size * 0.5), price_prec)
+        else:
+            confidence = max(40, int(raw_conf))
+
+    # Confidence calibration: compress extremes
     if raw_conf <= 65:
         confidence = int(raw_conf)
     elif raw_conf <= 75:
@@ -130,7 +158,6 @@ def generate_signal(coin_data: dict, config: dict) -> dict:
                 sl = round(entry + min_sl_distance, price_prec)
 
     reasons = []
-
     if breakout_bull and signal == "LONG":
         reasons.append("Bullish Breakout")
     elif breakout_bear and signal == "SHORT":
@@ -145,14 +172,15 @@ def generate_signal(coin_data: dict, config: dict) -> dict:
     elif score <= 40:
         reasons.append("Bearish Momentum")
 
-    if signal == "LONG" and regime_type == "BULL":
-        reasons.append("Bullish Trend Regime")
-    elif signal == "SHORT" and regime_type == "BEAR":
-        reasons.append("Bearish Trend Regime")
-    elif signal == "WAIT" and regime_type == "SIDEWAYS":
-        reasons.append("Sideways Market")
+    if signal != "WAIT":
+        if regime_type == "BULL" and signal == "LONG":
+            reasons.append("Bullish Trend Regime")
+        elif regime_type == "BEAR" and signal == "SHORT":
+            reasons.append("Bearish Trend Regime")
+        elif regime_type == "SIDEWAYS" and signal == "LONG":
+            reasons.append("Sideways Market (Aggressive)")
 
-    # Regime-signal alignment warning (not block!)
+    # Regime-signal alignment warning
     low_combos = {
         ("SIDEWAYS", "LONG"): "Low WR Combo",
         ("BEAR", "SHORT"): "Low WR Combo",
@@ -204,8 +232,10 @@ def generate_signal(coin_data: dict, config: dict) -> dict:
         "atr": round(atr, 6),
         "atr_sl_mult": _get_sl_tp_params(regime_type, signal)[0] if signal in ("LONG", "SHORT") else 1.5,
         "atr_tp_mult": _get_sl_tp_params(regime_type, signal)[1] if signal in ("LONG", "SHORT") else 3.0,
+        "learning_adjusted": wr_trades >= 10,
+        "wr_estimate": round(wr_estimate * 100, 1),
+        "enhanced": coin_data.get("enhanced", {}),
     }
-
 def _adjust_tp_for_liquidations(signal: str, current_tp: float, symbol: str, precision: int) -> float:
     """Adjust TP if a high-intensity liquidation zone is detected as a price magnet."""
     try:

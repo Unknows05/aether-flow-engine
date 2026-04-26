@@ -1,5 +1,5 @@
 {
-  "last_updated": "2026-04-24T22:38:56.285872",
+  "last_updated": "2026-04-27T00:23:44.215302",
   "beliefs": {
     "BEAR+LONG": {
       "regime": "BEAR",
@@ -44,12 +44,12 @@
     "HIGH_VOL+LONG": {
       "regime": "HIGH_VOL",
       "signal": "LONG",
-      "alpha": 48.0,
+      "alpha": 49.0,
       "beta": 31.0,
-      "wr_estimate": 61.3,
+      "wr_estimate": 61.8,
       "confidence": 100.0,
-      "total_trades": 75,
-      "last_updated": "2026-04-23T06:25:23.006190"
+      "total_trades": 76,
+      "last_updated": "2026-04-25T14:51:16.325997"
     },
     "HIGH_VOL+SHORT": {
       "regime": "HIGH_VOL",
@@ -64,22 +64,22 @@
     "SIDEWAYS+LONG": {
       "regime": "SIDEWAYS",
       "signal": "LONG",
-      "alpha": 251.0,
-      "beta": 589.0,
-      "wr_estimate": 29.8,
+      "alpha": 311.0,
+      "beta": 671.0,
+      "wr_estimate": 31.6,
       "confidence": 100.0,
-      "total_trades": 836,
-      "last_updated": "2026-04-24T22:38:56.278472"
+      "total_trades": 978,
+      "last_updated": "2026-04-27T00:23:44.215287"
     },
     "SIDEWAYS+SHORT": {
       "regime": "SIDEWAYS",
       "signal": "SHORT",
       "alpha": 12623.0,
-      "beta": 1261.0,
+      "beta": 1266.0,
       "wr_estimate": 90.9,
       "confidence": 100.0,
-      "total_trades": 13880,
-      "last_updated": "2026-04-24T22:38:56.285869"
+      "total_trades": 13885,
+      "last_updated": "2026-04-25T14:51:16.324209"
     }
   }
 }

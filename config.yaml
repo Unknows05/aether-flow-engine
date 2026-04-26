@@ -152,3 +152,8 @@ microstructure:
 logging:
   level: INFO
   file: data/api.log
+
+# API Security
+api:
+  auth_enabled: false  # Set to true and configure api_key for production
+  api_key: "coin-screener-secret-key-2026"  # Change this in production!

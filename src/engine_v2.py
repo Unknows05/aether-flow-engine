@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 class ScreeningEngineV2:
     def __init__(self, config=None, cache_dir="data"):
         from src.scorer import Scorer
-        from src.adaptive_rl import AdaptiveRL
+        from src.learning_engine import get_learning_engine
         from src.binance_api import BinanceFuturesAPI
         from src.enhanced_data import get_enhanced_data
         from src.risk_manager import get_risk_manager, RiskConfig
@@ -28,7 +28,7 @@ class ScreeningEngineV2:
         
         # Core Components
         self.scorer = Scorer()
-        self.adaptive_rl = AdaptiveRL()
+        self.learning_engine = get_learning_engine(os.path.join(cache_dir, "screener.db"))
         self.api = BinanceFuturesAPI()
         self.enhanced_data = get_enhanced_data()
         self.risk_manager = get_risk_manager(RiskConfig(), os.path.join(cache_dir, "screener.db"))
@@ -71,27 +71,106 @@ class ScreeningEngineV2:
         
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
+            # Bulk alert check after all triage scans complete
+            ts = datetime.now().isoformat()
+            self.alerter.check(list(self.latest_results.values()), ts)
 
     async def scan(self) -> Dict:
         """Manual full market scan (Compatibility for Dashboard Refresh)."""
         logger.info("[EngineV2] Manual full scan triggered")
         tasks = [self.run_deep_scan(s) for s in self.symbols[:50]] # Limit manual scan to 50 for speed
         await asyncio.gather(*tasks, return_exceptions=True)
+        
+        # Bulk alert check after full scan
+        ts = datetime.now().isoformat()
+        self.alerter.check(list(self.latest_results.values()), ts)
+        
         return self.get_latest_scan()
 
     async def run_deep_scan(self, symbol: str) -> Dict:
         """Stage 2: Deep Analysis (Async)."""
         try:
             loop = asyncio.get_event_loop()
+            # Fetch 15m klines
             klines = await loop.run_in_executor(None, self.api.get_klines, symbol, "15m", 100)
             if not klines: return {"ok": False}
             
+            # Fetch enhanced data (CVD, OBI, funding, etc.)
             enhanced = await loop.run_in_executor(None, self.enhanced_data.get_enhanced_metrics, symbol)
-            regime_type = self.scorer._detect_regime({"klines": klines})
+            
+            # Retry if enhanced data is empty
+            if not enhanced or not enhanced.get('cvd_1h'):
+                logger.warning(f"[EngineV2] Enhanced data empty for {symbol}, retrying...")
+                await asyncio.sleep(1)
+                enhanced = await loop.run_in_executor(None, self.enhanced_data.get_enhanced_metrics, symbol)
+            
+            # Final fallback if still empty
+            if not enhanced or not enhanced.get('cvd_1h'):
+                logger.warning(f"[EngineV2] Enhanced data still empty for {symbol}, using fallback")
+                enhanced = {
+                    'cvd_1h': 0.0,
+                    'obi_01': 1.0,
+                    'topTrader': {'longRatio': 0.5, 'shortRatio': 0.5}
+                }
+            
+            # Retry if enhanced data is empty
+            if not enhanced or not enhanced.get('cvd_1h'):
+                logger.warning(f"[EngineV2] Enhanced data empty for {symbol}, retrying...")
+                await asyncio.sleep(1)
+                enhanced = await loop.run_in_executor(None, self.enhanced_data.get_enhanced_metrics, symbol)
+            
+            # Final fallback if still empty
+            if not enhanced or not enhanced.get('cvd_1h'):
+                logger.warning(f"[EngineV2] Enhanced data still empty for {symbol}, using fallback")
+                enhanced = {
+                    'cvd_1h': 0.0,
+                    'obi_01': 1.0,
+                    'topTrader': {'longRatio': 0.5, 'shortRatio': 0.5}
+                }
+            
+            # Correct regime detection using enhanced data
+            regime_type = self.scorer.detect_regime(enhanced)
+            
+            # Fetch 1h and 4h klines for multi-timeframe analysis
+            tf_klines = {}
+            for tf in ["1h", "4h"]:
+                k = await loop.run_in_executor(None, self.api.get_klines, symbol, tf, 100)
+                tf_klines[tf] = k
+            
+            # Prepare tf_metrics for signals.py multi-timeframe breakout detection
+            tf_metrics = {}
+            for tf in ["15m", "1h", "4h"]:
+                k = tf_klines.get(tf, klines if tf == "15m" else [])
+                if k:
+                    # Simple breakout detection per timeframe
+                    last = k[-1]
+                    prev = k[-2] if len(k) > 1 else last
+                    breakout_bull = last["close"] > prev["high"] if len(k) > 1 else False
+                    breakout_bear = last["close"] < prev["low"] if len(k) > 1 else False
+                    tf_metrics[tf] = {
+                        "breakout_bull": breakout_bull,
+                        "breakout_bear": breakout_bear,
+                        "rsi": self.scorer._get_rsi(k) if hasattr(self.scorer, '_get_rsi') else 50,
+                        "vol_z": enhanced.get(f"vol_z_{tf}", 0)
+                    }
             
             # Prepare flattened data for Scorer with HFT metrics
             last_kline = klines[-1]
             logger.info(f"[EngineV2] {symbol} CVD: {enhanced.get('cvd_1h', 0)}")
+            
+            # Get adaptive thresholds from learning engine if available
+            adaptive_threshold = 55  # default
+            adaptive_position_size = 0.5  # default (50% of equity)
+            try:
+                learn_engine = self.learning_engine
+                adaptive_threshold, _, _ = learn_engine.get_wr_estimate(regime_type, "LONG")
+                adaptive_position_size = learn_engine.get_position_size(regime_type, "LONG")
+                adaptive_threshold = int(adaptive_threshold * 100)
+            except Exception as e:
+                logger.debug(f"Adaptive threshold error: {e}")
+            
+            # Prepare flattened data for Scorer
+            last_kline = klines[-1]
             scorer_data = {
                 "symbol": symbol,
                 "close": last_kline["close"],
@@ -99,17 +178,28 @@ class ScreeningEngineV2:
             }
             score_result = self.scorer.calculate(scorer_data, regime_type)
             
-            # 4. Signal
+            # Signal generation with tf_metrics and learning adjustment
             coin_data = {
                 "symbol": symbol,
                 "price": last_kline["close"],
                 "klines": klines,
                 "regime": regime_type,
                 "enhanced": enhanced,
+                "tf_metrics": tf_metrics,
                 **score_result
             }
             signal = self.generate_signal(coin_data, self.config)
             
+            # Apply learning engine confidence adjustment
+            if signal.get("signal") in ("LONG", "SHORT"):
+                wr, conf, trades = self.learning_engine.get_wr_estimate(regime_type, signal["signal"])
+                if trades >= 10:
+                    penalty, _ = self.learning_engine.get_confidence_adjustment(regime_type, signal["signal"])
+                    signal["confidence"] = max(40, signal.get("confidence", 50) - penalty)
+                    signal["learning_adjusted"] = True
+                    signal["wr_estimate"] = round(wr * 100, 1)
+            
+            # Risk check
             if signal.get("signal") in ("LONG", "SHORT"):
                 risk = self.risk_manager.can_trade(signal)
                 if not risk.get("allowed", True):
@@ -117,8 +207,15 @@ class ScreeningEngineV2:
                     signal["risk_blocked"] = True
                     signal["risk_reason"] = risk.get("reason")
                 
+                # Add btc_dom_change to signal for learning engine
+                try:
+                    from api import _sentiment_cache
+                    signal["btc_dom_change"] = _sentiment_cache.get("data", {}).get("btc_dom_change", 0.0)
+                except:
+                    signal["btc_dom_change"] = 0.0
+                
                 ts = datetime.now().isoformat()
-                self.db.save_signals(ts, [signal])
+                await self.db.save_signals(ts, [signal])  # Await async save
                 self.alerter.check([signal], ts)
             
             self.latest_results[symbol] = signal
@@ -200,8 +297,8 @@ class ScreeningEngineV2:
     # ---- Compatibility stubs for endpoints that need rl_optimizer / session_filter ----
     @property
     def rl_optimizer(self):
-        """Lazy-load AdaptiveRL for /api/rl/* endpoints."""
-        return self.adaptive_rl
+        """Lazy-load OnlineLearningEngine for /api/rl/* endpoints."""
+        return self.learning_engine
 
     @property
     def session_filter(self):

@@ -17,6 +17,7 @@ class Scorer:
             'volume': 0.15, 'orderflow': 0.20,
             'funding': 0.10, 'breakout': 0.10,
             'sentiment': 0.15,  # Whale Sentiment Bias (NEW)
+            'pattern': 0.10,   # Chart pattern detection
         }
         self.DEFAULT_WEIGHTS = self.BASE_FACTOR_WEIGHTS.copy()
         self.ws_client = None
@@ -33,31 +34,31 @@ class Scorer:
         scores = {}
         try:
             scores['momentum'] = self._momentum_score(data)
-        except Exception as e:
+        except (ValueError, KeyError, TypeError) as e:
             logger.debug(f"Momentum error: {e}"); scores['momentum'] = 50
         try:
             scores['mean_reversion'] = self._mean_reversion_score(data)
-        except Exception as e:
+        except (ValueError, KeyError, TypeError) as e:
             logger.debug(f"MR error: {e}"); scores['mean_reversion'] = 50
         try:
             scores['volume'] = self._volume_score(data)
-        except Exception as e:
+        except (ValueError, KeyError, TypeError) as e:
             logger.debug(f"Volume error: {e}"); scores['volume'] = 50
         try:
             scores['orderflow'] = self._orderflow_score(data)
-        except Exception as e:
+        except (ValueError, KeyError, TypeError) as e:
             logger.debug(f"Orderflow error: {e}"); scores['orderflow'] = 50
         try:
             scores['funding'] = self._funding_score(data)
-        except Exception as e:
+        except (ValueError, KeyError, TypeError) as e:
             logger.debug(f"Funding error: {e}"); scores['funding'] = 50
         try:
             scores['breakout'] = self._breakout_score(data)
-        except Exception as e:
+        except (ValueError, KeyError, TypeError) as e:
             logger.debug(f"Breakout error: {e}"); scores['breakout'] = 50
         try:
             scores['sentiment'] = self._sentiment_score(data)
-        except Exception as e:
+        except (ValueError, KeyError, TypeError) as e:
             logger.debug(f"Sentiment error: {e}"); scores['sentiment'] = 50
         
         weights = self._get_adaptive_weights(regime)
@@ -93,7 +94,8 @@ class Scorer:
             'score_breakdown': breakdown[:4]  # Return top 4 most impactful factors
         }
     
-    def _detect_regime(self, data: Dict) -> str:
+    def detect_regime(self, data: Dict) -> str:
+        """Public method to detect market regime from enhanced data."""
         vol_z = data.get('vol_z_val', 0)
         funding_z = data.get('funding_z_val', 0)
         spread = data.get('spread_pct', 0)
@@ -184,3 +186,22 @@ class Scorer:
         # 0.5 -> 50, 0.7 -> 80, 0.3 -> 20
         sentiment_score = 50 + (long_ratio - 0.5) * 150
         return float(np.clip(sentiment_score, 0, 100))
+    
+    def _get_rsi(self, klines: list[dict], period: int = 14) -> float:
+        """Calculate RSI for given klines."""
+        if not klines or len(klines) < period + 1:
+            return 50.0
+        try:
+            import pandas as pd
+            df = pd.DataFrame(klines)
+            close = df["close"].astype(float)
+            delta = close.diff()
+            gain = delta.where(delta > 0, 0.0)
+            loss = -delta.where(delta < 0, 0.0)
+            avg_gain = gain.rolling(window=period).mean()
+            avg_loss = loss.rolling(window=period).mean()
+            rs = avg_gain / avg_loss
+            rsi = 100 - (100 / (1 + rs))
+            return float(rsi.iloc[-1])
+        except Exception:
+            return 50.0

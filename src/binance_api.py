@@ -206,11 +206,16 @@ class BinanceFuturesAPI:
         """Get current open interest for a symbol."""
         return self._get("/fapi/v1/openInterest", {"symbol": symbol.upper()})
 
+    def get_24h_ticker(self, symbol: Optional[str] = None) -> list[dict]:
+        """Get 24hr price change statistics for all or single symbol."""
+        params = {"symbol": symbol} if symbol else {}
+        return self._get("/fapi/v1/ticker/24hr", params)
+    
     def get_server_time(self) -> int:
         """Get server time in milliseconds."""
         data = self._get("/fapi/v1/time")
         return data.get("serverTime", 0)
-
+    
     def close(self):
         """Close the HTTP session."""
         self.session.close()

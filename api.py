@@ -71,6 +71,15 @@ async def lifespan(app: FastAPI):
         name=f"Auto-screen every {interval_minutes} minutes",
         replace_existing=True,
     )
+    # Add outcome checking every minute
+    scheduler.add_job(
+        auto_check_outcomes,
+        "interval",
+        minutes=1,
+        id="outcome_check",
+        name="Check signal outcomes every minute",
+        replace_existing=True,
+    )
     scheduler.start()
 
     # Update engine with next scan time
@@ -81,6 +90,9 @@ async def lifespan(app: FastAPI):
         f"[API] Scheduler started — scanning every {interval_minutes} minutes"
     )
     logger.info(f"[API] Next scan at: {next_run.strftime('%H:%M:%S')}")
+    
+    # Trigger initial scan so dashboard isn't empty
+    asyncio.create_task(engine.scan())
 
     yield  # Server is running
 
@@ -115,19 +127,70 @@ async def auto_scan():
     except Exception as e:
         logger.error(f"[Scheduler] Auto-scan error: {e}")
 
+async def auto_check_outcomes():
+    """Check OPEN signals against current prices every minute."""
+    try:
+        # Get symbols with open signals
+        open_symbols = engine.db.get_open_signal_symbols()
+        if not open_symbols:
+            return
+        
+        # Fetch current prices via Binance API (24hr ticker)
+        loop = asyncio.get_event_loop()
+        try:
+            ticker_data = await loop.run_in_executor(None, engine.api.get_24h_ticker)
+            prices = {t["symbol"]: float(t["lastPrice"]) for t in ticker_data if t["symbol"] in open_symbols}
+        except Exception as e:
+            logger.warning(f"[Scheduler] Price fetch failed: {e}")
+            return
+        
+        if prices:
+            updated = await engine.db.check_outcomes(prices)
+            if updated > 0:
+                logger.info(f"[Scheduler] Checked outcomes: {updated} signals updated")
+                # Update learning engine with outcomes
+                # Fetch updated signals with outcomes and update learning engine
+                conn = engine.db.conn
+                c = conn.cursor()
+                c.execute("""
+                    SELECT regime, signal, result FROM signals 
+                    WHERE result IN ('WIN', 'LOSS') 
+                    ORDER BY exit_timestamp DESC LIMIT ?
+                """, (updated,))
+                for row in c.fetchall():
+                    engine.learning_engine.update_from_trades(row["regime"], row["signal"], row["result"] == "WIN")
+    except Exception as e:
+        logger.error(f"[Scheduler] Outcome check error: {e}")
+
 
 # ---- FastAPI App ----
+
+from fastapi.security import APIKeyHeader
+from fastapi import Security, HTTPException, status
+
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+async def verify_api_key(api_key: str = Security(api_key_header)):
+    """Verify API key for protected endpoints."""
+    if not config.get("api", {}).get("auth_enabled", False):
+        return True
+    expected_key = config.get("api", {}).get("api_key", "")
+    if api_key == expected_key:
+        return True
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid or missing API key",
+    )
 
 app = FastAPI(
     title="Coin Screener API",
     description="Deep screening system for Binance USDT-M Futures.",
     version="2.0.0",
     lifespan=lifespan,
+    dependencies=[Security(verify_api_key)]
 )
 
-
-# ---- API Endpoints ----
-
+# Health check - no auth required
 @app.get("/health")
 async def health():
     """Health check with V2 microstructure status."""
@@ -190,7 +253,7 @@ async def get_latest_scan():
 
 import time
 
-_sentiment_cache = {"data": None, "last_fetched": 0}
+_sentiment_cache = {"data": None, "last_fetched": 0, "prev_btc_dom": None}
 
 @app.get("/api/market/sentiment")
 async def get_market_sentiment():
@@ -213,24 +276,31 @@ async def get_market_sentiment():
             binance_res = await client.get("https://fapi.binance.com/fapi/v1/ticker/price?symbol=BTCUSDT")
             binance_res.raise_for_status()
             btc_price = float(binance_res.json()["price"])
-
+    
         total_cap = cg_data["total_market_cap"]["usd"]
         btc_dom = cg_data["market_cap_percentage"].get("btc", 0)
         eth_dom = cg_data["market_cap_percentage"].get("eth", 0)
         usdt_dom = cg_data["market_cap_percentage"].get("usdt", 0)
-
+        
+        # Calculate BTC dominance change
+        btc_dom_change = 0.0
+        if _sentiment_cache["prev_btc_dom"] is not None:
+            btc_dom_change = (btc_dom - _sentiment_cache["prev_btc_dom"]) / 100  # Convert to decimal
+        _sentiment_cache["prev_btc_dom"] = btc_dom
+        
         # Calculate TOTAL2 and TOTAL3
         btc_cap = total_cap * (btc_dom / 100)
         eth_cap = total_cap * (eth_dom / 100)
         total2 = total_cap - btc_cap
         total3 = total2 - eth_cap
-
+        
         # Determine Master Bias (BTC Price Trend - Simplified for now based on MA or just raw price)
         # We will let the frontend UI determine the actual 'Risk' based on the hierarchy rules provided.
         
         sentiment_data = {
             "btc_price": btc_price,
             "btc_dom": round(btc_dom, 2),
+            "btc_dom_change": round(btc_dom_change, 4),  # ADD THIS
             "usdt_dom": round(usdt_dom, 2),
             "total2": total2,
             "total3": total3,
@@ -451,7 +521,11 @@ async def reset_learning_weights():
         with open(weights_path, 'w') as f:
             json.dump(base_weights, f, indent=2)
         
-        logger.info("[API] Learning weights reset to base values")
+        # Also reset Bayesian beliefs in engine
+        if hasattr(engine, 'learning_engine'):
+            engine.learning_engine.reset_beliefs()
+        
+        logger.info("[API] Learning weights and beliefs reset to base values")
         return {"ok": True, "message": "Learning weights reset to base values", "weights": base_weights}
     except Exception as e:
         logger.error(f"Learning Reset API Error: {e}")
@@ -609,8 +683,10 @@ async def scan_single_coin(symbol: str):
         if not symbol.endswith("USDT"):
             symbol += "USDT"
 
-        result = engine.scan_single_symbol(symbol)
-        return result
+        result = await engine.run_deep_scan(symbol)
+        if result.get("ok") is False:
+            return result
+        return {"ok": True, "data": result}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
@@ -726,7 +802,7 @@ async def get_symbol_liquidations(symbol: str):
 async def clear_database():
     """Clear all signals and daily performance history."""
     try:
-        engine.db.clear_all_data()
+        await engine.db.clear_all_data()
         engine.clear_cache()
         return {"ok": True, "message": "Database cleared"}
     except Exception as e:
@@ -737,13 +813,8 @@ async def clear_database():
 
 @app.get("/", response_class=FileResponse)
 async def read_root():
-    """Serves the main dashboard HTML."""
+    """Serves the Screener Pro V2 dashboard."""
     return FileResponse(Path(__file__).parent / "static" / "dashboard.html")
-
-@app.get("/v2")
-async def read_dashboard_v2():
-    """Serves the new V2 dashboard HTML."""
-    return FileResponse(Path(__file__).parent / "static" / "dashboard_new.html")
 
 
 # ---- Run ----

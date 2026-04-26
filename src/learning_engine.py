@@ -313,6 +313,17 @@ class OnlineLearningEngine:
             }
         return report
 
+    def reset_beliefs(self):
+        """Clear all learned beliefs and reset to base priors."""
+        self.beliefs = {}
+        if self.state_path.exists():
+            try:
+                self.state_path.unlink()
+                logger.info("[Learning] Learning state file deleted (reset)")
+            except Exception as e:
+                logger.warning(f"[Learning] Failed to delete state file: {e}")
+        logger.info("[Learning] All beliefs reset to base priors")
+
 
 _learning_engine: Optional[OnlineLearningEngine] = None
 

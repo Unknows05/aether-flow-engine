@@ -12,8 +12,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 from src.config import load_config
 from src.websocket_binance import BinanceWebsocketClient
 from src.scorer import Scorer
-from src.adaptive_rl import AdaptiveRL
-from src.engine_v2 import EngineV2
+from src.learning_engine import get_learning_engine
+from src.engine_v2 import ScreeningEngineV2 as ScreeningEngine
 
 logging.basicConfig(
     level=logging.INFO,
@@ -35,8 +35,8 @@ async def main():
     
     # Initialize components
     scorer = Scorer(config)
-    adaptive_rl = AdaptiveRL()
-    engine = EngineV2(scorer, adaptive_rl, config)
+    learning_engine = get_learning_engine()
+    engine = ScreeningEngine(config, cache_dir="data")
     
     # Create websocket client
     ws_client = BinanceWebsocketClient(
@@ -61,17 +61,14 @@ async def main():
                 # 1. Resolve Signal Outcomes
                 prices = await ws_client.get_all_prices()
                 if prices:
-                    engine.db.check_outcomes(prices)
+                    await engine.db.check_outcomes(prices)
                 
-                # 2. Update RL weights
-                engine.adaptive_rl.update_weights()
-                
-                logger.info("[Maintenance] Outcomes resolved and RL weights updated")
+                logger.info("[Maintenance] Outcomes resolved and learning updated")
             except Exception as e:
                 logger.error(f"[Maintenance] Error: {e}")
             
-            await asyncio.sleep(300) # Every 5 minutes
-
+            await asyncio.sleep(300)  # Every 5 minutes
+    
     maintenance_task = asyncio.create_task(maintenance_loop())
     
     logger.info("System running. Press Ctrl+C to stop.")

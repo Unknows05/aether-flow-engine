@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Screener Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        body { 
+            background-color: #040608; 
+            color: #64748b;
+            min-height: 100vh;
+        }
+        
+        /* Glassmorphism */
+        .glass {
+            background: rgba(255, 255, 255, 0.02);
+            backdrop-filter: blur(24px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        
+        .glass-card {
+            background: rgba(255, 255, 255, 0.02);
+            backdrop-filter: blur(24px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 24px;
+        }
+        
+        /* Navigation */
+        .nav-link {
+            color: #64748b;
+            padding: 8px 16px;
+            border-radius: 8px;
+            transition: all 0.2s;
+            font-weight: 500;
+            font-size: 14px;
+        }
+        
+        .nav-link:hover {
+            color: #f8fafc;
+            background: rgba(255, 255, 255, 0.05);
+        }
+        
+        .nav-link.active {
+            color: #fbbf24;
+            background: rgba(251, 191, 36, 0.1);
+        }
+        
+        /* Tab buttons */
+        .tab-btn {
+            padding: 12px 24px;
+            color: #334155;
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.2s;
+            border-bottom: 2px solid transparent;
+        }
+        
+        .tab-btn:hover { color: #94a3b8; }
+        .tab-btn.tab-active { 
+            color: #f8fafc; 
+            border-bottom-color: #f8fafc; 
+        }
+        
+        /* Toast */
+        #copy-toast {
+            position: fixed;
+            bottom: 32px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: rgba(15, 23, 42, 0.95);
+            border: 1px solid rgba(255,255,255,0.08);
+            color: #f8fafc;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 10px 24px;
+            border-radius: 100px;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.3s ease;
+            z-index: 9999;
+        }
+        #copy-toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+        
+        /* Price hover effect */
+        .copyable-price {
+            color: #334155;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            user-select: none;
+        }
+        .copyable-price:hover { color: #f8fafc; }
+        
+        .tp-price { color: #064e3b; }
+        .tp-price:hover { 
+            color: #00ff88; 
+            text-shadow: 0 0 10px rgba(0,255,136,0.4); 
+        }
+        
+        .sl-price { color: #450a0a; }
+        .sl-price:hover { 
+            color: #ff4d4d; 
+            text-shadow: 0 0 10px rgba(255,77,77,0.4); 
+        }
+        
+        /* Background blobs */
+        .bg-blob {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(120px);
+            opacity: 0.15;
+            pointer-events: none;
+        }
+        .bg-blob-1 {
+            width: 600px;
+            height: 600px;
+            background: #3b82f6;
+            top: -200px;
+            right: -200px;
+        }
+        .bg-blob-2 {
+            width: 500px;
+            height: 500px;
+            background: #8b5cf6;
+            bottom: -150px;
+            left: -150px;
+        }
+        
+        /* Page sections */
+        .page { display: none; }
+        .page.active { display: block; }
+        
+        /* Pagination */
+        .pagination-btn {
+            padding: 8px 12px;
+            margin: 0 4px;
+            background: transparent;
+            border: 1px solid rgba(255,255,255,0.1);
+            color: #64748b;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .pagination-btn:hover {
+            background: rgba(255,255,255,0.05);
+            color: #f8fafc;
+        }
+        .pagination-btn.active {
+            background: rgba(251, 191, 36, 0.2);
+            color: #fbbf24;
+            border-color: rgba(251, 191, 36, 0.3);
+        }
+        
+        /* Win rate colors */
+        .win-positive { color: #10b981; }
+        .win-negative { color: #f43f5e; }
+        
+        /* Progress bar */
+        .progress-bar {
+            width: 100%;
+            height: 4px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            border-radius: 2px;
+            transition: width 0.3s;
+        }
+    </style>
+</head>
+<body class="antialiased">
+    <!-- Background -->
+    <div class="bg-blob bg-blob-1"></div>
+    <div class="bg-blob bg-blob-2"></div>
+    
+    <!-- Toast -->
+    <div id="copy-toast">Copied!</div>
+
+    <!-- TOP NAVIGATION BAR -->
+    <nav class="fixed top-0 left-0 right-0 z-50 glass border-b border-white/5">
+        <div class="max-w-7xl mx-auto px-6 py-4">
+            <div class="flex items-center justify-between">
+                <!-- Logo -->
+                <div class="flex items-center gap-3">
+                    <span class="text-2xl">📊</span>
+                    <span class="text-white font-bold text-lg tracking-tight">Screener Pro</span>
+                </div>
+                
+                <!-- Navigation Links -->
+                <div class="flex items-center gap-2">
+                    <button onclick="showPage('main')" id="nav-main" class="nav-link active">
+                        Dashboard
+                    </button>
+                    <button onclick="showPage('volatile')" id="nav-volatile" class="nav-link">
+                        🔥 Volatile
+                    </button>
+                </div>
+                
+                <!-- Refresh Button -->
+                <button id="refresh-btn" onclick="forceRefresh()" class="glass px-4 py-2 rounded-xl text-sm text-slate-400 hover:text-white transition-colors">
+                    🔄 Refresh
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- SPACER for fixed nav -->
+    <div class="h-20"></div>
+
+    <!-- MAIN CONTENT -->
+    <main class="relative z-10 max-w-7xl mx-auto px-6 pb-12">
+        
+        <!-- ===== PAGE: MAIN (Overview + Tabs) ===== -->
+        <div id="page-main" class="page active">
+            
+            <!-- Header -->
+            <header class="text-center mb-10">
+                <h1 class="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-slate-400 tracking-tight mb-3">
+                    Screener Market
+                </h1>
+                <p class="text-slate-500 text-lg">Screening coins to maximize your profit</p>
+            </header>
+
+            <!-- Top Stats -->
+            <div class="flex flex-wrap justify-center gap-4 mb-10">
+                <div class="glass px-6 py-4 rounded-3xl min-w-[150px] text-center border-l-4 border-l-amber-500">
+                    <span class="text-[10px] text-slate-500 uppercase font-bold tracking-widest block mb-1">BTC Trend</span>
+                    <div class="text-white font-bold text-sm" id="btc-regime-text">$--</div>
+                </div>
+                <div class="glass px-6 py-4 rounded-3xl min-w-[150px] text-center">
+                    <span class="text-[10px] text-slate-500 uppercase font-bold tracking-widest block mb-1">Current Session</span>
+                    <div class="text-blue-400 font-bold" id="current-session">--</div>
+                </div>
+                <div class="glass px-6 py-4 rounded-3xl min-w-[150px] text-center">
+                    <span class="text-[10px] text-slate-500 uppercase font-bold tracking-widest block mb-1">Last Scan</span>
+                    <div class="text-white font-bold" id="last-scan">--</div>
+                </div>
+                <div class="glass px-6 py-4 rounded-3xl min-w-[150px] text-center">
+                    <span class="text-[10px] text-slate-500 uppercase font-bold tracking-widest block mb-1">Next Scan</span>
+                    <div class="text-white font-bold" id="next-scan">--</div>
+                </div>
+            </div>
+
+            <!-- Summary Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
+                <div class="glass-card p-6 border-l-4 border-l-emerald-500">
+                    <div class="text-xs text-slate-500 uppercase tracking-widest mb-2">Daily WR</div>
+                    <div class="text-4xl font-bold text-white mb-1" id="overall-wr">-%</div>
+                    <div class="flex gap-1 h-8 items-end" id="wr-graphic">
+                        <div class="w-1.5 rounded-t bg-emerald-500/20" style="height:20%"></div>
+                        <div class="w-1.5 rounded-t bg-emerald-500/40" style="height:35%"></div>
+                        <div class="w-1.5 rounded-t bg-emerald-500/60" style="height:50%"></div>
+                        <div class="w-1.5 rounded-t bg-emerald-500/80" style="height:65%"></div>
+                        <div class="w-1.5 rounded-t bg-emerald-500" style="height:80%"></div>
+                    </div>
+                </div>
+                
+                <div class="glass-card p-6">
+                    <div class="text-xs text-slate-500 uppercase tracking-widest mb-2">Active Signals</div>
+                    <div class="text-5xl font-bold text-white" id="active-signals">0</div>
+                    <span class="text-[10px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded-full">LIVE</span>
+                </div>
+                
+                <div class="glass-card p-6">
+                    <div class="flex justify-between items-start mb-4">
+                        <span class="text-xs text-slate-500 uppercase tracking-widest">Signals Overview</span>
+                        <span class="text-xs text-slate-400" id="signals-count">0 active · 0 blocked</span>
+                    </div>
+                </div>
+                
+                <div class="glass-card p-6">
+                    <div class="text-xs text-slate-500 uppercase tracking-widest mb-2">Market Status</div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span class="text-white font-medium">Running</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tabs Navigation -->
+            <div class="flex border-b border-white/10 mb-8">
+                <button class="tab-btn tab-active" data-tab="overview" onclick="switchTab('overview')">Overview</button>
+                <button class="tab-btn" data-tab="history" onclick="switchTab('history')">Signal History</button>
+                <button class="tab-btn" data-tab="microstructure" onclick="switchTab('microstructure')">Microstructure</button>
+                <button class="tab-btn" data-tab="correlation" onclick="switchTab('correlation')">Correlation</button>
+            </div>
+
+            <!-- Tab Contents -->
+            <div id="tab-overview" class="tab-content">
+                <div class="glass-card p-6">
+                    <h2 class="text-xl font-bold text-white mb-6">Signals Overview</h2>
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead>
+                                <tr class="text-left text-xs text-slate-500 uppercase tracking-widest border-b border-white/10">
+                                    <th class="pb-4">Coin</th>
+                                    <th class="pb-4">Signal</th>
+                                    <th class="pb-4">Price</th>
+                                    <th class="pb-4">HFT Depth (CVD/OBI)</th>
+                                    <th class="pb-4">Confidence</th>
+                                    <th class="pb-4">Regime</th>
+                                    <th class="pb-4 text-amber-400">TP / SL Targets</th>
+                                    <th class="pb-4">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="signals-tbody">
+                                <tr>
+                                    <td colspan="8" class="py-8 text-center text-slate-500">
+                                        Loading signals... <button onclick="forceRefresh()" class="text-amber-400 hover:underline">Run scan</button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="signals-pagination" class="flex justify-center mt-6"></div>
+                </div>
+            </div>
+
+            <div id="tab-history" class="tab-content hidden">
+                <div class="text-center text-slate-500 py-20">Signal History content...</div>
+            </div>
+
+            <div id="tab-microstructure" class="tab-content hidden">
+                <div class="text-center text-slate-500 py-20">Microstructure content...</div>
+            </div>
+
+            <div id="tab-correlation" class="tab-content hidden">
+                <div class="text-center text-slate-500 py-20">Correlation content...</div>
+            </div>
+        </div>
+
+        <!-- ===== PAGE: VOLATILE ===== -->
+        <div id="page-volatile" class="page">
+            <header class="mb-8">
+                <h1 class="text-4xl font-black text-white mb-2">🔥 Volatile Coins</h1>
+                <p class="text-slate-500">Top 15 coins with highest volatility in 24h</p>
+            </header>
+
+            <div class="glass-card overflow-hidden">
+                <table class="w-full">
+                    <thead class="bg-white/5">
+                        <tr class="text-left text-xs text-slate-400 uppercase tracking-widest">
+                            <th class="p-4">Coin</th>
+                            <th class="p-4">Price</th>
+                            <th class="p-4">Change (24h)</th>
+                            <th class="p-4">Volume (24h)</th>
+                            <th class="p-4">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="volatile-tbody">
+                        <tr>
+                            <td colspan="5" class="p-8 text-center text-slate-500">Loading volatile coins...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- JAVASCRIPT -->
+    <script>
+        // ===== STATE =====
+        const state = {
+            activeTab: 'overview',
+            activePage: 'main',
+            scanData: null,
+            volatileData: null,
+            signalsPage: 1,
+            itemsPerPage: 5,
+            timezone: localStorage.getItem('screener_timezone') || 'Jakarta',
+            timezoneOffset: parseFloat(localStorage.getItem('screener_offset')) || 7,
+            _cache: { scanHash: null, lastFetch: 0 }
+        };
+
+        const activeRequests = new Map();
+
+        // ===== HELPERS =====
+        async function api(endpoint, options = {}, timeout = 10000) {
+            if (activeRequests.has(endpoint)) {
+                activeRequests.get(endpoint).abort();
+                activeRequests.delete(endpoint);
+            }
+            const controller = new AbortController();
+            activeRequests.set(endpoint, controller);
+            
+            try {
+                const tid = setTimeout(() => controller.abort(), timeout);
+                const response = await fetch(endpoint, { 
+                    signal: controller.signal,
+                    ...options
+                });
+                clearTimeout(tid);
+                activeRequests.delete(endpoint);
+                
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return await response.json();
+            } catch (e) {
+                activeRequests.delete(endpoint);
+                return { ok: false, error: e.name === 'AbortError' ? 'timeout' : 'network_error' };
+            }
+        }
+
+        function fp(price) {
+            if (!price || price === 0) return '-';
+            if (price >= 1000) return '$' + price.toLocaleString('en-US', {maximumFractionDigits: 0});
+            if (price >= 1) return '$' + price.toFixed(2);
+            if (price >= 0.01) return '$' + price.toFixed(4);
+            return '$' + price.toFixed(6);
+        }
+
+        function formatPercent(v) { return (v || 0).toFixed(1) + '%'; }
+
+        function showToast(text) {
+            const toast = document.getElementById('copy-toast');
+            toast.textContent = text;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 2000);
+        }
+
+        function copyToClipboard(text) {
+            navigator.clipboard.writeText(text).then(() => showToast(`Copied: ${text}`));
+        }
+
+        // ===== PAGE NAVIGATION =====
+        function showPage(page) {
+            state.activePage = page;
+            
+            // Hide all pages
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            
+            // Show target page
+            document.getElementById(`page-${page}`).classList.add('active');
+            
+            // Update nav
+            document.querySelectorAll('.nav-link').forEach(n => n.classList.remove('active'));
+            document.getElementById(`nav-${page}`).classList.add('active');
+            
+            // Load page-specific data
+            if (page === 'volatile' && !state.volatileData) {
+                loadVolatile();
+            }
+        }
+
+        // ===== TAB NAVIGATION =====
+        function switchTab(tab) {
+            state.activeTab = tab;
+            
+            // Update buttons
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('tab-active');
+                if (btn.dataset.tab === tab) btn.classList.add('tab-active');
+            });
+            
+            // Show content
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+            document.getElementById(`tab-${tab}`).classList.remove('hidden');
+            
+            // Load tab data
+            if (tab === 'microstructure') loadMicrostructure();
+            if (tab === 'history') loadHistory();
+            if (tab === 'correlation') loadCorrelation();
+        }
+
+        // ===== PAGINATION =====
+        function renderPagination(containerId, currentPage, totalPages, callback) {
+            const container = document.getElementById(containerId);
+            if (totalPages <= 1) {
+                container.innerHTML = '';
+                return;
+            }
+            
+            let html = `<button class="pagination-btn" ${currentPage === 1 ? 'disabled' : ''} onclick="${callback}(${currentPage - 1})">Prev</button>`;
+            
+            for (let i = 1; i <= totalPages; i++) {
+                if (i === 1 || i === totalPages || (i >= currentPage - 1 && i <= currentPage + 1)) {
+                    html += `<button class="pagination-btn ${i === currentPage ? 'active' : ''}" onclick="${callback}(${i})">${i}</button>`;
+                } else if (i === currentPage - 2 || i === currentPage + 2) {
+                    html += `<span class="text-slate-600 px-2">...</span>`;
+                }
+            }
+            
+            html += `<button class="pagination-btn" ${currentPage === totalPages ? 'disabled' : ''} onclick="${callback}(${currentPage + 1})">Next</button>`;
+            container.innerHTML = html;
+        }
+
+        function goToSignalsPage(page) {
+            state.signalsPage = page;
+            if (state.scanData) renderSignals(state.scanData.data);
+        }
+
+        // ===== DATA LOADING =====
+        async function loadDashboard() {
+            const [scan, status] = await Promise.all([
+                api('/api/scan/latest'),
+                api('/api/status')
+            ]);
+
+            if (scan.ok) {
+                state.scanData = scan;
+                renderSignals(scan.data);
+                document.getElementById('active-signals').textContent = 
+                    (scan.summary?.long || 0) + (scan.summary?.short || 0);
+            }
+
+            if (status.ok) {
+                document.getElementById('last-scan').textContent = formatTime(status.last_scan);
+                document.getElementById('next-scan').textContent = formatTime(status.next_scan);
+                
+                // Session
+                const utcHour = new Date().getUTCHours();
+                let session = 'OFF-HOURS';
+                if (utcHour >= 13 && utcHour < 16) session = 'LONDON/NY';
+                else if (utcHour >= 8 && utcHour < 13) session = 'LONDON';
+                else if (utcHour >= 16 && utcHour < 22) session = 'NEW YORK';
+                else if (utcHour >= 0 && utcHour < 8) session = 'ASIA';
+                document.getElementById('current-session').textContent = session;
+            }
+
+            // BTC Trend
+            const sentiment = await api('/api/market/sentiment');
+            if (sentiment.ok) {
+                document.getElementById('btc-regime-text').textContent = 
+                    '$' + (sentiment.data?.btc_price || 0).toLocaleString();
+            }
+        }
+
+        async function loadVolatile() {
+            const res = await api('/api/volatile');
+            if (res.ok && res.data) {
+                state.volatileData = res.data;
+                renderVolatile(res.data);
+            } else {
+                document.getElementById('volatile-tbody').innerHTML = 
+                    '<tr><td colspan="5" class="p-8 text-center text-red-400">Failed to load volatile coins</td></tr>';
+            }
+        }
+
+        // ===== RENDER FUNCTIONS =====
+        function renderSignals(signals) {
+            if (!Array.isArray(signals)) {
+                document.getElementById('signals-tbody').innerHTML = 
+                    '<tr><td colspan="8" class="py-8 text-center text-slate-500">Error loading signals</td></tr>';
+                return;
+            }
+
+            const active = [], blocked = [], wait = [];
+            for (const s of signals) {
+                if (s.signal === 'LONG' || s.signal === 'SHORT') active.push(s);
+                else if (s.risk_blocked) blocked.push(s);
+                else wait.push(s);
+            }
+
+            const allSignals = [...active, ...blocked, ...wait];
+            
+            // Pagination
+            const totalPages = Math.ceil(allSignals.length / state.itemsPerPage);
+            const start = (state.signalsPage - 1) * state.itemsPerPage;
+            const display = allSignals.slice(start, start + state.itemsPerPage);
+            
+            document.getElementById('signals-count').textContent = 
+                `${active.length} active · ${blocked.length} blocked · ${wait.length} waiting`;
+            
+            renderPagination('signals-pagination', state.signalsPage, totalPages, 'goToSignalsPage');
+
+            if (display.length === 0) {
+                document.getElementById('signals-tbody').innerHTML = 
+                    '<tr><td colspan="8" class="py-8 text-center text-slate-500">No signals available</td></tr>';
+                return;
+            }
+
+            let html = '';
+            for (const s of display) {
+                const isActive = s.signal === 'LONG' || s.signal === 'SHORT';
+                const isBlocked = s.risk_blocked;
+                const sigColor = s.signal === 'LONG' ? 'text-emerald-400' : s.signal === 'SHORT' ? 'text-rose-400' : 'text-slate-400';
+                const regime = s.regime || 'SIDEWAYS';
+                const price = s.price || 0;
+                const sl = s.sl || 0;
+                const tp = s.tp || 0;
+
+                const cvd = s.enhanced?.cvd_1h || 0;
+                const cvd_intensity = Math.min(Math.abs(cvd) / 5, 100);
+                const obi = s.enhanced?.obi_01 || 0;
+                const obi_label = obi > 0.1 ? 'BULL' : obi < -0.1 ? 'BEAR' : 'NEUTRAL';
+                const obi_color = obi > 0.1 ? 'text-emerald-400' : obi < -0.1 ? 'text-rose-400' : 'text-slate-500';
+
+                let badge = isBlocked ? 
+                    '<span class="text-[10px] bg-amber-500/20 text-amber-400 px-2 py-1 rounded">BLOCKED</span>' :
+                    isActive ? 
+                    '<span class="text-[10px] bg-emerald-500/20 text-emerald-400 px-2 py-1 rounded">ACTIVE</span>' :
+                    '<span class="text-[10px] bg-slate-500/20 text-slate-400 px-2 py-1 rounded">WAIT</span>';
+
+                html += `
+                <tr class="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
+                    <td class="py-4 px-2">
+                        <div class="flex flex-col">
+                            <span class="text-white font-bold">${s.symbol}</span>
+                        </div>
+                    </td>
+                    <td class="py-4 px-2"><span class="${sigColor} font-bold text-xs uppercase">${s.signal}</span></td>
+                    <td class="py-4 px-2 text-slate-200">${fp(price)}</td>
+                    <td class="py-4 px-2">
+                        <div class="w-24">
+                            <div class="progress-bar mb-1">
+                                <div class="progress-fill ${cvd >= 0 ? 'bg-emerald-500' : 'bg-rose-500'}" style="width: ${cvd_intensity}%"></div>
+                            </div>
+                            <span class="text-[10px] ${obi_color}">${obi_label}</span>
+                        </div>
+                    </td>
+                    <td class="py-4 px-2"><span class="text-white">${s.confidence || 0}%</span></td>
+                    <td class="py-4 px-2 text-slate-400 text-xs">${regime}</td>
+                    <td class="py-4 px-2">
+                        <div class="flex flex-col gap-1">
+                            <span class="tp-price font-mono text-xs font-bold cursor-pointer" onclick="copyToClipboard('${tp}')">TP: ${fp(tp)}</span>
+                            <span class="sl-price font-mono text-xs font-bold cursor-pointer" onclick="copyToClipboard('${sl}')">SL: ${fp(sl)}</span>
+                        </div>
+                    </td>
+                    <td class="py-4 px-2">${badge}</td>
+                </tr>`;
+            }
+            document.getElementById('signals-tbody').innerHTML = html;
+        }
+
+        function renderVolatile(data) {
+            if (!data || data.length === 0) {
+                document.getElementById('volatile-tbody').innerHTML = 
+                    '<tr><td colspan="5" class="p-8 text-center text-slate-500">No volatile coins found</td></tr>';
+                return;
+            }
+
+            let html = '';
+            data.forEach(c => {
+                const changeColor = c.change_24h > 0 ? 'text-emerald-400' : 'text-rose-400';
+                const changeSign = c.change_24h > 0 ? '+' : '';
+                const volStr = '$' + (c.volume_24h / 1_000_000).toFixed(2) + 'M';
+                
+                html += `
+                <tr class="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
+                    <td class="p-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-400 font-bold text-xs">
+                                ${c.symbol[0]}
+                            </div>
+                            <span class="text-white font-bold">${c.symbol}</span>
+                        </div>
+                    </td>
+                    <td class="p-4 text-slate-200">${fp(c.price)}</td>
+                    <td class="p-4 ${changeColor}">${changeSign}${c.change_24h.toFixed(2)}%</td>
+                    <td class="p-4 text-slate-400">${volStr}</td>
+                    <td class="p-4">
+                        <button onclick="deepScan('${c.symbol}')" class="px-3 py-1.5 bg-amber-500/10 text-amber-400 border border-amber-500/30 rounded-lg text-xs hover:bg-amber-500/20 transition-colors">
+                            Deep Scan ↗
+                        </button>
+                    </td>
+                </tr>`;
+            });
+            
+            document.getElementById('volatile-tbody').innerHTML = html;
+        }
+
+        // ===== PLACEHOLDER FUNCTIONS =====
+        function loadMicrostructure() { console.log('Loading microstructure...'); }
+        function loadHistory() { console.log('Loading history...'); }
+        function loadCorrelation() { console.log('Loading correlation...'); }
+
+        async function deepScan(symbol) {
+            showToast(`Deep scan for ${symbol} - Feature coming soon`);
+        }
+
+        async function forceRefresh() {
+            const result = await api('/api/scan', { method: 'POST' });
+            if (result.ok) {
+                showToast("Scan triggered! Data will update soon.");
+                setTimeout(loadDashboard, 3000);
+            }
+        }
+
+        function formatTime(dateStr) {
+            if (!dateStr) return '-';
+            const date = new Date(dateStr);
+            return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+        }
+
+        // ===== INIT =====
+        document.addEventListener('DOMContentLoaded', () => {
+            loadDashboard();
+            // Poll every 60s
+            setInterval(loadDashboard, 60000);
+        });
+    </script>
+</body>
+</html>

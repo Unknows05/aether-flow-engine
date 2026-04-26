@@ -286,7 +286,7 @@ class EnhancedFuturesData:
             mid = (best_bid + best_ask) / 2
             
             # Multi-depth imbalance
-            depths = [0.001, 0.005, 0.01] # 0.1%, 0.5%, 1%
+            depths = [0.01, 0.05, 0.10] # 1.0%, 5.0%, 10%
             imbalances = {}
             
             for d in depths:
@@ -391,7 +391,7 @@ class EnhancedFuturesData:
                 "period": period,
                 "limit": limit
             }
-            data = self._rate_limited_get("/fapi/v1/openInterestHist", params)
+            data = self._rate_limited_get("/futures/data/openInterestHist", params)
             if isinstance(data, list) and len(data) >= 5:
                 oi_values = [float(d.get("sumOpenInterestValue", 0)) for d in data]
                 latest_oi = oi_values[-1]

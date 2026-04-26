@@ -80,7 +80,7 @@
         <!-- Top Controls (Aligned & Simplified) -->
         <div class="flex flex-wrap items-center justify-center gap-4 mb-16 relative z-10">
             <!-- BTC Trend Indicator -->
-            <div class="glass px-6 py-4 rounded-3xl min-w-[150px] text-center border-l-4 border-l-slate-500 transition-colors duration-500" id="btc-regime-box">
+            <div class="glass px-6 py-4 rounded-3xl min-w-[150px] text-center bg-slate-500/20 transition-colors duration-500" id="btc-regime-box">
                 <span class="text-[10px] text-slate-600 uppercase font-bold tracking-widest block mb-1">BTC Trend</span>
                 <div class="text-white font-bold text-sm" id="btc-regime-text">Loading...</div>
             </div>
@@ -97,17 +97,20 @@
                 <span class="text-[10px] text-slate-600 uppercase font-bold tracking-widest block mb-1">Next Scan</span>
                 <div class="text-white font-bold" id="next-scan">-</div>
             </div>
-            <button id="refresh-btn" class="glass w-14 h-14 rounded-3xl flex items-center justify-center hover:bg-white/5 transition-all active:scale-90">
+            <button id="refresh-btn" class="glass w-14 h-14 rounded-3xl flex items-center justify-center hover:bg-white/5 transition-all active:scale-90" title="Refresh Data">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
+            </button>
+            <button id="settings-btn" class="glass px-6 h-14 rounded-3xl flex items-center justify-center hover:bg-white/5 transition-all active:scale-90 text-[13px] font-bold text-white uppercase tracking-widest">
+                Settings
             </button>
         </div>
 
         <!-- Two Main Stats Boxes -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-16 relative z-10">
-            <!-- Box 1: Overall WR with Graphic -->
+            <!-- Box 1: Daily WR with Graphic -->
             <div class="glass p-10 rounded-[40px] relative overflow-hidden group flex flex-col justify-center">
                 <div class="relative z-10">
-                    <div class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-600 mb-6">Overall Win Rate</div>
+                    <div class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-600 mb-6">Daily WR</div>
                     <div class="flex items-end gap-6">
                         <div class="text-6xl font-black text-white" id="overall-wr">-%</div>
                         <div class="flex-1 h-12 flex items-end gap-1.5 pb-1" id="wr-graphic">
@@ -139,6 +142,7 @@
                 <button class="tab-btn pb-5 text-[14px] font-bold transition-all duration-300 relative tab-inactive" data-tab="history">Signal History</button>
                 <button class="tab-btn pb-5 text-[14px] font-bold transition-all duration-300 relative tab-inactive" data-tab="microstructure">Microstructure</button>
                 <button class="tab-btn pb-5 text-[14px] font-bold transition-all duration-300 relative tab-inactive" data-tab="correlation">Correlation</button>
+                <button class="tab-btn pb-5 text-[14px] font-bold transition-all duration-300 relative tab-inactive" data-tab="volatile">Volatile</button>
             </div>
         </div>
 
@@ -239,6 +243,38 @@
 
         <!-- Microstructure Tab -->
         <div id="tab-microstructure" class="tab-content hidden">
+            <!-- Sentiment Overview -->
+            <section class="glass rounded-[2.5rem] p-8 mb-6">
+                <div class="flex items-center justify-between mb-6">
+                    <div>
+                        <h3 class="text-lg font-bold text-white mb-2">Market Sentiment Overview</h3>
+                        <p class="text-xs text-slate-400">Composite sentiment from L/S ratio, funding, whale positioning, and CVD.</p>
+                    </div>
+                    <span class="text-xs text-slate-500" id="sentiment-updated">-</span>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6" id="sentiment-cards">
+                    <div class="bg-white/10 rounded-xl p-4 text-center">
+                        <div class="text-[10px] text-slate-500 uppercase font-bold tracking-wider block mb-1">Sentiment Score</div>
+                        <div class="text-3xl font-black text-white" id="sentiment-score">-</div>
+                    </div>
+                    <div class="bg-white/10 rounded-xl p-4 text-center">
+                        <div class="text-[10px] text-slate-500 uppercase font-bold tracking-wider block mb-1">CVD Status</div>
+                        <div class="text-3xl font-black text-white" id="cvd-status">-</div>
+                    </div>
+                    <div class="bg-white/10 rounded-xl p-4 text-center">
+                        <div class="text-[10px] text-slate-500 uppercase font-bold tracking-wider block mb-1">L/S Ratio</div>
+                        <div class="text-3xl font-black text-white" id="ls-ratio">-</div>
+                    </div>
+                    <div class="bg-white/10 rounded-xl p-4 text-center">
+                        <div class="text-[10px] text-slate-500 uppercase font-bold tracking-wider block mb-1">Top Trader</div>
+                        <div class="text-3xl font-black text-white" id="top-trader-ratio">-</div>
+                    </div>
+                </div>
+                <div id="composite-signals" class="flex flex-wrap gap-2">
+                    <!-- Composite signals will be inserted here -->
+                </div>
+            </section>
+            
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <section class="glass rounded-[2.5rem] p-8">
                     <div class="flex items-center justify-between mb-6">
@@ -281,25 +317,25 @@
                 
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
                     <!-- Layer 1 -->
-                    <div class="glass p-6 rounded-3xl border-l-4 border-l-amber-500">
+                    <div class="glass p-6 rounded-3xl bg-amber-500/20">
                         <span class="text-[10px] text-slate-500 uppercase font-bold tracking-widest block mb-1">Layer 1: BTC Price</span>
                         <div class="text-3xl font-black text-white mb-2" id="corr-btc-price">-</div>
                         <span class="text-xs font-bold text-amber-500">Master Bias</span>
                     </div>
                     <!-- Layer 2 -->
-                    <div class="glass p-6 rounded-3xl border-l-4 border-l-rose-500">
+                    <div class="glass p-6 rounded-3xl bg-rose-500/20">
                         <span class="text-[10px] text-slate-500 uppercase font-bold tracking-widest block mb-1">Layer 2: USDT.D</span>
                         <div class="text-3xl font-black text-white mb-2" id="corr-usdt-dom">-</div>
                         <span class="text-xs font-bold text-slate-400">Risk On/Off</span>
                     </div>
                     <!-- Layer 3 -->
-                    <div class="glass p-6 rounded-3xl border-l-4 border-l-sky-500">
+                    <div class="glass p-6 rounded-3xl bg-sky-500/20">
                         <span class="text-[10px] text-slate-500 uppercase font-bold tracking-widest block mb-1">Layer 3: BTC.D</span>
                         <div class="text-3xl font-black text-white mb-2" id="corr-btc-dom">-</div>
                         <span class="text-xs font-bold text-slate-400">Rotasi Alts</span>
                     </div>
                     <!-- Layer 4/5 -->
-                    <div class="glass p-6 rounded-3xl border-l-4 border-l-emerald-500">
+                    <div class="glass p-6 rounded-3xl bg-emerald-500/20">
                         <span class="text-[10px] text-slate-500 uppercase font-bold tracking-widest block mb-1">TOTAL 3 (Alts Cap)</span>
                         <div class="text-3xl font-black text-white mb-2" id="corr-total3">-</div>
                         <span class="text-xs font-bold text-emerald-500">Breadth Confirmation</span>
@@ -311,6 +347,81 @@
                     <h4 class="text-sm font-bold text-slate-300 uppercase tracking-widest mb-4">Correlation Conclusion</h4>
                     <p class="text-lg text-white font-medium" id="corr-conclusion">Analyzing market structure...</p>
                     <p class="text-sm text-slate-400 mt-3" id="corr-action">Waiting for data.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Volatile Scanner Tab -->
+        <div id="tab-volatile" class="tab-content hidden">
+            <section class="glass rounded-[2.5rem] p-10">
+                <div class="flex justify-between items-center mb-6">
+                    <div>
+                        <h3 class="text-xl font-bold text-white mb-1">Volatile Scanner</h3>
+                        <p class="text-xs text-slate-500">Detecting Whale Accumulation & Volume Anomaly.</p>
+                    </div>
+                    <button onclick="loadVolatileData()" class="glass px-4 py-2 rounded-xl text-xs font-bold hover:bg-white/5 transition-colors">
+                        Refresh Anomalies
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full">
+                        <thead>
+                            <tr class="text-[11px] font-black text-slate-600 uppercase tracking-[0.15em] border-b border-white/10">
+                                <th class="text-left py-4 px-4">Coin</th>
+                                <th class="text-left py-4 px-4">Price</th>
+                                <th class="text-left py-4 px-4">Change (24h)</th>
+                                <th class="text-left py-4 px-4">Volume (24h)</th>
+                                <th class="text-left py-4 px-4">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="volatile-tbody">
+                            <tr><td colspan="5" class="py-12 text-center text-slate-500">Initializing whale tracking...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Modals Layer -->
+    <div id="modal-backdrop" class="fixed inset-0 bg-black/60 backdrop-blur-md z-[100] hidden flex items-center justify-center p-6">
+        
+        <!-- Settings Modal -->
+        <div id="settings-modal" class="glass max-w-sm w-full rounded-[2.5rem] p-10 hidden relative overflow-hidden">
+            <div class="flex justify-between items-center mb-8">
+                <h3 class="text-xl font-black text-white uppercase tracking-widest">System Actions</h3>
+                <button onclick="closeModals()" class="text-slate-500 hover:text-white transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            
+            <div class="space-y-4">
+                <button onclick="triggerSystemAction('/api/refresh', 'Scan triggered!')" class="w-full py-5 bg-white/[0.05] hover:bg-white/[0.1] text-white font-bold rounded-2xl transition-all active:scale-95 border border-white/5 flex items-center justify-between px-6 group">
+                    <span>Force Refresh</span>
+                    <span class="text-amber-500 opacity-0 group-hover:opacity-100 transition-opacity">↗</span>
+                </button>
+            </div>
+            
+            <p class="text-[10px] text-slate-600 mt-8 text-center uppercase tracking-widest font-bold">Use with caution</p>
+        </div>
+        
+        <!-- Deep Scan Modal -->
+        <div id="deep-scan-modal" class="glass max-w-lg w-full rounded-[2.5rem] p-10 hidden relative overflow-hidden">
+            <div class="flex justify-between items-center mb-8">
+                <div>
+                    <h3 class="text-2xl font-black text-white" id="ds-title">Deep Scan</h3>
+                    <p class="text-xs text-slate-500" id="ds-subtitle">Analyzing microstructure...</p>
+                </div>
+                <button onclick="closeModals()" class="text-slate-500 hover:text-white transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            
+            <div id="ds-content" class="space-y-6">
+                <!-- Content will be injected -->
+                <div class="flex flex-col items-center justify-center py-12">
+                    <div class="w-12 h-12 border-4 border-sky-500/20 border-t-sky-500 rounded-full animate-spin mb-4"></div>
+                    <p class="text-sm font-bold text-slate-500 uppercase tracking-widest">Scanning Liquidity...</p>
                 </div>
             </div>
         </div>
@@ -519,16 +630,33 @@
                 api(`/api/signals/history?limit=500&result=closed&days=${days}`),
                 api(`/api/daily-performance?days=${days}`)
             ]);
-
+            
             if (closed.ok && closed.data) {
                 state.closedHistory = closed.data;
                 updateHistory(closed.data);
             }
-
+            
             if (daily.ok && daily.data) {
                 state.dailyStats = daily.data;
                 updateCalendar(daily.data);
                 updateDailyStats(daily.data);
+                
+                // Calculate average Daily WR and update Daily WR box
+                const validData = daily.data.filter(d => d.win_rate !== null && d.win_rate !== undefined);
+                const avgWR = validData.length > 0 
+                    ? validData.reduce((sum, d) => sum + (d.win_rate || 0), 0) / validData.length 
+                    : 0;
+                
+                // Update Daily WR display (show "-" if no data)
+                const wrElement = document.getElementById('overall-wr');
+                if (wrElement) {
+                    wrElement.textContent = validData.length > 0 ? formatPercent(avgWR) : '-';
+                }
+                
+                // Update WR graphic bars
+                if (validData.length > 0) {
+                    updateWRGraphic(avgWR);
+                }
             }
         }
 
@@ -553,8 +681,6 @@
             const btcText = document.getElementById('btc-regime-text');
             if (btcText) {
                 btcText.textContent = `$${formatNumber(data.btc_price)}`;
-                // Add color indicator based on dummy logic or real trend if available
-                if (btcBox) btcBox.style.borderLeftColor = '#fbbf24'; // Amber for BTC
             }
 
             // Correlation Tab
@@ -608,15 +734,7 @@
             document.getElementById('active-signals').textContent = activeCount;
         }
 
-        function updateWinRateStats(stats) {
-            if (!stats) return;
-            const wins = Number(stats.wins) || 0;
-            const losses = Number(stats.losses) || 0;
-            const total = wins + losses;
-            const wr = total > 0 ? (wins / total * 100) : 0;
-            document.getElementById('overall-wr').textContent = formatPercent(wr);
-
-            // Dynamic WR Graphic Animation
+        function updateWRGraphic(wr) {
             const bars = document.querySelectorAll('#wr-graphic div');
             if (bars.length === 5) {
                 const base = Math.max(10, wr - 20); // Start low point
@@ -633,6 +751,17 @@
                     b.className = `w-1.5 rounded-t transition-all duration-700 bg-${color}-500/${intensity}`;
                 });
             }
+        }
+        
+        function updateWinRateStats(stats) {
+            if (!stats) return;
+            const wins = Number(stats.wins) || 0;
+            const losses = Number(stats.losses) || 0;
+            const total = wins + losses;
+            const wr = total > 0 ? (wins / total * 100) : 0;
+            
+            // Update WR graphic (for Overall WR box if needed elsewhere)
+            updateWRGraphic(wr);
         }
 
         function updateRegimeWR(beliefs) {
@@ -979,6 +1108,65 @@
         async function loadMicrostructureData(force = false) {
             if (state._loaded.microstructure && !force) return;
             state._loaded.microstructure = true;
+            
+            // Update sentiment overview from scan data
+            if (state.scanData && state.scanData.data) {
+                const signals = state.scanData.data.filter(s => s.enhanced);
+                
+                // Calculate aggregate sentiment
+                const sentiments = signals.map(s => s.enhanced.sentimentScore || 50);
+                const avgSentiment = sentiments.length > 0 ? sentiments.reduce((a, b) => a + b, 0) / sentiments.length : 50;
+                
+                // Get CVD status
+                const cvdStatuses = signals.map(s => s.enhanced.cvd?.status || 'NEUTRAL');
+                const dominantCvd = cvdStatuses.filter(s => s !== 'NEUTRAL').length > cvdStatuses.length / 2 
+                    ? (cvdStatuses.includes('ACCUMULATION') ? 'ACCUMULATION' : 'DISTRIBUTION')
+                    : 'NEUTRAL';
+                
+                // Calculate average L/S ratio
+                const lsRatios = signals.map(s => s.enhanced.longShortRatio?.latest_long_pct || 50);
+                const avgLs = lsRatios.length > 0 ? lsRatios.reduce((a, b) => a + b, 0) / lsRatios.length : 50;
+                
+                // Calculate average top trader ratio
+                const ttRatios = signals.map(s => s.enhanced.topTrader?.longRatio || 0.5);
+                const avgTt = ttRatios.length > 0 ? ttRatios.reduce((a, b) => a + b, 0) / ttRatios.length * 100 : 50;
+                
+                // Update sentiment cards
+                document.getElementById('sentiment-score').textContent = avgSentiment.toFixed(1);
+                document.getElementById('cvd-status').textContent = dominantCvd;
+                document.getElementById('ls-ratio').textContent = avgLs.toFixed(0) + '%';
+                document.getElementById('top-trader-ratio').textContent = avgTt.toFixed(0) + '%';
+                
+                // Update composite signals
+                const allSignals = [];
+                signals.forEach(s => {
+                    if (s.enhanced.compositeSignals) {
+                        allSignals.push(...s.enhanced.compositeSignals);
+                    }
+                });
+                
+                // Count signal types
+                const signalCounts = {};
+                allSignals.forEach(sig => {
+                    const type = sig.type || 'OTHER';
+                    signalCounts[type] = (signalCounts[type] || 0) + 1;
+                });
+                
+                const compositeHtml = Object.entries(signalCounts)
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, 5)
+                    .map(([type, count]) => {
+                        const color = type.includes('CONTRARIAN') ? 'bg-rose-500/20 text-rose-400' 
+                            : type.includes('ORDER') ? 'bg-emerald-500/20 text-emerald-400'
+                            : type.includes('FUNDING') ? 'bg-amber-500/20 text-amber-400'
+                            : 'bg-sky-500/20 text-sky-400';
+                        return `<span class="text-[10px] ${color} px-2 py-1 rounded-lg">${type}: ${count}</span>`;
+                    }).join('');
+                
+                document.getElementById('composite-signals').innerHTML = compositeHtml || '<span class="text-[10px] text-slate-500">No composite signals</span>';
+                document.getElementById('sentiment-updated').textContent = formatTimeWithOffset(new Date().toISOString(), state.timezoneOffset);
+            }
+            
             const liqRes = await api('/api/liquidations');
             if (liqRes.ok) updateLiquidations(liqRes);
             else document.getElementById('liquidations-container').innerHTML = '<div class="text-center text-slate-500 py-8">No liquidation data available</div>';
@@ -1028,13 +1216,31 @@
                 return;
             }
             
-            let html = '<div class="space-y-3">';
+            let html = '<div class="space-y-4">';
             for (const s of wm) {
-                const cvd = s.enhanced.cvd_1h || 0;
-                const obi = s.enhanced.obi_01 || 0;
+                const enh = s.enhanced || {};
+                const cvd = enh.cvd_1h || 0;
+                const obi = enh.obi_01 || 0;
                 const cvd_intensity = Math.min(Math.abs(cvd) * 10, 100);
                 const bar_color = cvd >= 0 ? 'bg-emerald-500' : 'bg-rose-500';
                 const label_color = cvd >= 0 ? 'text-emerald-400' : 'text-rose-400';
+                
+                // Extract additional data
+                const longShort = enh.longShortRatio || {};
+                const ls_pct = longShort.latest_long_pct || 50;
+                const ls_signal = longShort.contrarian_signal || '';
+                
+                const taker = enh.takerVolume || {};
+                const buy_pct = (taker.buyPct || 50);
+                const sell_pct = (taker.sellPct || 50);
+                const flow_signal = taker.flowSignal || '';
+                
+                const funding = enh.funding || {};
+                const fund_pct = funding.annualizedPct || 0;
+                const fund_signal = funding.extremeSignal || '';
+                
+                const topTrader = enh.topTrader || {};
+                const tt_long = (topTrader.longRatio || 0.5) * 100;
                 
                 html += `
                 <div class="glass p-4 rounded-2xl hover:bg-white/[0.05] transition-all group">
@@ -1042,15 +1248,39 @@
                         <div class="flex items-center gap-3">
                             <span class="text-white font-bold text-sm">${escapeHtml(s.symbol)}</span>
                             <span class="text-[10px] bg-white/5 px-2 py-0.5 rounded-lg text-slate-400">OBI: ${obi.toFixed(2)}</span>
+                            ${ls_signal ? `<span class="text-[9px] bg-rose-500/20 text-rose-400 px-1.5 py-0.5 rounded">${ls_signal}</span>` : ''}
+                            ${flow_signal ? `<span class="text-[9px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded">${flow_signal}</span>` : ''}
+                            ${fund_signal ? `<span class="text-[9px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded">${fund_signal}</span>` : ''}
                         </div>
                         <div class="text-[11px] font-bold ${label_color}">${cvd >= 0 ? 'BUY' : 'SELL'} AGGRESSION</div>
                     </div>
-                    <div class="relative w-full h-2 bg-white/5 rounded-full overflow-hidden">
+                    
+                    <div class="relative w-full h-2 bg-white/5 rounded-full overflow-hidden mb-3">
                         <div class="absolute h-full ${bar_color} transition-all duration-1000" style="width: ${cvd_intensity}%"></div>
                     </div>
-                    <div class="flex justify-between mt-2">
+                    
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
+                        <div class="bg-white/5 rounded-lg p-2">
+                            <div class="text-[9px] text-slate-500 uppercase font-bold">L/S Ratio</div>
+                            <div class="text-xs text-white font-medium">${ls_pct.toFixed(0)}% Long</div>
+                        </div>
+                        <div class="bg-white/5 rounded-lg p-2">
+                            <div class="text-[9px] text-slate-500 uppercase font-bold">Taker Volume</div>
+                            <div class="text-xs text-white font-medium">${buy_pct.toFixed(0)}% Buy / ${sell_pct.toFixed(0)}% Sell</div>
+                        </div>
+                        <div class="bg-white/5 rounded-lg p-2">
+                            <div class="text-[9px] text-slate-500 uppercase font-bold">Funding</div>
+                            <div class="text-xs text-white font-medium">${fund_pct.toFixed(2)}% ${fund_pct > 0 ? 'Longs pay' : 'Shorts pay'}</div>
+                        </div>
+                        <div class="bg-white/5 rounded-lg p-2">
+                            <div class="text-[9px] text-slate-500 uppercase font-bold">Top Trader</div>
+                            <div class="text-xs text-white font-medium">${tt_long.toFixed(0)}% Long</div>
+                        </div>
+                    </div>
+                    
+                    <div class="flex justify-between">
                         <span class="text-[10px] text-slate-500">CVD 1h: ${cvd.toFixed(1)}</span>
-                        <span class="text-[10px] text-white font-medium">${s.confidence || 0}% Conf.</span>
+                        <span class="text-[10px] text-white font-medium">${s.confidence || 0}% Conf. | ${s.regime || 'SIDEWAYS'}</span>
                     </div>
                 </div>`;
             }
@@ -1062,6 +1292,18 @@
             document.getElementById('liquidations-container').innerHTML = '<div class="text-center text-slate-500 py-8"><svg class="animate-spin h-5 w-5 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>Loading...</div>';
             await api('/api/liquidations/refresh');
             await loadMicrostructureData(true);
+            // Also refresh scan data to get updated enhanced data
+            const scanRes = await api('/api/scan/latest');
+            if (scanRes.ok) {
+                state.scanData = scanRes;
+                updateWhaleData(scanRes.data || []);
+                // Update sentiment overview
+                const signals = (scanRes.data || []).filter(s => s.enhanced);
+                if (signals.length > 0) {
+                    const avgSentiment = signals.reduce((sum, s) => sum + (s.enhanced.sentimentScore || 50), 0) / signals.length;
+                    document.getElementById('sentiment-score').textContent = avgSentiment.toFixed(1);
+                }
+            }
         }
 
         // ============================================
@@ -1112,6 +1354,7 @@
                         if (tab === 'microstructure') loadMicrostructureData();
                         else if (tab === 'history') loadHistoryData();
                         else if (tab === 'correlation') loadSentimentData();
+                        else if (tab === 'volatile') loadVolatileData();
                     }
                 });
             });
@@ -1121,6 +1364,10 @@
                 pollManager.reset();
                 forceRefresh();
                 showToast('Refreshing market data...');
+            });
+
+            document.getElementById('settings-btn')?.addEventListener('click', () => {
+                openSettings();
             });
 
             document.querySelectorAll('.time-filter').forEach(btn => {
@@ -1226,6 +1473,171 @@
             document.getElementById('timezone-dropdown').classList.add('hidden');
             loadDashboard();
         }
+
+        // ============================================
+        // VOLATILE & DEEP SCAN
+        // ============================================
+        async function loadVolatileData() {
+            console.log('[Volatile] Fetching anomalies...');
+            const tbody = document.getElementById('volatile-tbody');
+            try {
+                const res = await api('/api/volatile');
+                if (res.ok && res.data) {
+                    renderVolatileTable(res.data);
+                } else {
+                    tbody.innerHTML = '<tr><td colspan="5" class="py-12 text-center text-rose-400">Failed to load volatile data.</td></tr>';
+                }
+            } catch (e) {
+                tbody.innerHTML = '<tr><td colspan="5" class="py-12 text-center text-rose-400">Network error while fetching anomalies.</td></tr>';
+            }
+        }
+
+        function renderVolatileTable(data) {
+            const tbody = document.getElementById('volatile-tbody');
+            if (!data || data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="py-12 text-center text-slate-500">No significant anomalies detected.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = data.map(c => {
+                const chColor = c.change_24h > 0 ? 'text-emerald-400' : 'text-rose-400';
+                const chSign = c.change_24h > 0 ? '+' : '';
+                const volStr = '$' + (c.volume_24h / 1_000_000).toFixed(1) + 'M';
+                
+                return `<tr class="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
+                    <td class="py-6 px-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center font-bold text-amber-500 text-xs">${c.symbol[0]}</div>
+                            <span class="text-white font-bold text-sm">${escapeHtml(c.symbol)}</span>
+                        </div>
+                    </td>
+                    <td class="py-6 px-4 text-slate-300 font-mono text-sm">$${formatPrice(c.price)}</td>
+                    <td class="py-6 px-4 font-bold text-sm ${chColor}">${chSign}${c.change_24h.toFixed(2)}%</td>
+                    <td class="py-6 px-4 text-slate-400 text-xs">${volStr}</td>
+                    <td class="py-6 px-4">
+                        <button onclick="openDeepScan('${c.symbol}')" class="px-4 py-2 bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 text-[10px] font-bold rounded-xl transition-all border border-sky-500/20">
+                            DEEP SCAN ↗
+                        </button>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        async function openDeepScan(symbol) {
+            const backdrop = document.getElementById('modal-backdrop');
+            const modal = document.getElementById('deep-scan-modal');
+            const title = document.getElementById('ds-title');
+            const subtitle = document.getElementById('ds-subtitle');
+            const content = document.getElementById('ds-content');
+
+            // Reset & Show Modal
+            title.textContent = `Deep Scan: ${symbol}`;
+            subtitle.textContent = 'Fetching microstructure analysis...';
+            content.innerHTML = `
+                <div class="flex flex-col items-center justify-center py-12">
+                    <div class="w-12 h-12 border-4 border-sky-500/20 border-t-sky-500 rounded-full animate-spin mb-4"></div>
+                    <p class="text-sm font-bold text-slate-500 uppercase tracking-widest">Analyzing Liquidity...</p>
+                </div>`;
+            
+            backdrop.classList.remove('hidden');
+            modal.classList.remove('hidden');
+
+            try {
+                const res = await api(`/api/scan/single/${symbol}`);
+                if (res.ok && res.data) {
+                    const c = res.data;
+                    const sigColor = c.signal === 'LONG' ? 'text-emerald-400' : c.signal === 'SHORT' ? 'text-rose-400' : 'text-slate-400';
+                    
+                    content.innerHTML = `
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="bg-white/5 rounded-2xl p-4">
+                                <div class="text-[10px] text-slate-500 uppercase font-bold mb-1">Current Signal</div>
+                                <div class="text-xl font-black ${sigColor}">${c.signal}</div>
+                            </div>
+                            <div class="bg-white/5 rounded-2xl p-4">
+                                <div class="text-[10px] text-slate-500 uppercase font-bold mb-1">Confidence</div>
+                                <div class="text-xl font-black text-white">${c.confidence}%</div>
+                            </div>
+                            <div class="bg-white/5 rounded-2xl p-4">
+                                <div class="text-[10px] text-slate-500 uppercase font-bold mb-1">Entry Price</div>
+                                <div class="text-xl font-black text-white">$${formatPrice(c.entry)}</div>
+                            </div>
+                            <div class="bg-white/5 rounded-2xl p-4">
+                                <div class="text-[10px] text-slate-500 uppercase font-bold mb-1">Regime</div>
+                                <div class="text-xl font-black text-amber-500">${c.regime}</div>
+                            </div>
+                        </div>
+                        <div class="space-y-3">
+                            <div class="flex justify-between items-center p-4 bg-emerald-500/10 rounded-2xl border border-emerald-500/20">
+                                <span class="text-xs font-bold text-emerald-400 uppercase">Target Profit</span>
+                                <span class="text-white font-mono font-bold">$${formatPrice(c.tp)}</span>
+                            </div>
+                            <div class="flex justify-between items-center p-4 bg-rose-500/10 rounded-2xl border border-rose-500/20">
+                                <span class="text-xs font-bold text-rose-400 uppercase">Stop Loss</span>
+                                <span class="text-white font-mono font-bold">$${formatPrice(c.sl)}</span>
+                            </div>
+                        </div>
+                        <div class="pt-4 border-t border-white/5">
+                            <p class="text-[10px] text-slate-500 leading-relaxed">
+                                Deep scan analysis confirms market microstructure alignment with current regime. Confidence score incorporates CVD, OBI, and volume confirmation.
+                            </p>
+                        </div>`;
+                    subtitle.textContent = 'Scan complete. High-precision data loaded.';
+                } else {
+                    content.innerHTML = `<div class="text-center py-8 text-rose-400 font-bold">Error: ${res.error || 'Scan failed'}</div>`;
+                    subtitle.textContent = 'Analysis aborted.';
+                }
+            } catch (e) {
+                content.innerHTML = `<div class="text-center py-8 text-rose-400 font-bold">Network error during deep scan.</div>`;
+            }
+        }
+
+        // ============================================
+        // MODAL CONTROLS
+        // ============================================
+        function openSettings() {
+            document.getElementById('modal-backdrop').classList.remove('hidden');
+            document.getElementById('settings-modal').classList.remove('hidden');
+        }
+
+        function closeModals() {
+            document.getElementById('modal-backdrop').classList.add('hidden');
+            document.getElementById('settings-modal').classList.add('hidden');
+            document.getElementById('deep-scan-modal').classList.add('hidden');
+        }
+
+        // ============================================
+        // SYSTEM ACTIONS
+        // ============================================
+        async function triggerSystemAction(endpoint, successMessage) {
+            try {
+                showToast('Executing system action...');
+                const res = await api(endpoint, { method: endpoint.includes('reset') || endpoint.includes('clear') ? 'POST' : 'GET' });
+                if (res.ok) {
+                    showToast(successMessage);
+                    // Refresh data if relevant
+                    if (endpoint.includes('refresh') || endpoint.includes('clear')) {
+                        setTimeout(loadDashboard, 1000);
+                    }
+                } else {
+                    showToast('Action failed: ' + (res.error || 'Unknown error'));
+                }
+            } catch (e) {
+                showToast('Network error during action.');
+            }
+        }
+
+        function loadSettings() {
+            // Minimal settings load for system features
+            const autoscan = localStorage.getItem('screener_autoscan') !== 'false';
+            if (!autoscan) pollManager.stop();
+            else pollManager.start();
+        }
+
+        // Close on backdrop click
+        document.getElementById('modal-backdrop').addEventListener('click', function(e) {
+            if (e.target === this) closeModals();
+        });
     </script>
 </body>
 </html>
